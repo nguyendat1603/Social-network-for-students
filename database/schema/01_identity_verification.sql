@@ -96,8 +96,8 @@ CREATE TABLE IF NOT EXISTS public.courses (
 );
 
 CREATE INDEX IF NOT EXISTS idx_courses_faculty_id ON public.courses(faculty_id);
-CREATE INDEX IF NOT EXISTS idx_courses_code_trgm ON public.courses USING gin (code gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_courses_name_trgm ON public.courses USING gin (name gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_courses_code_trgm ON public.courses USING gin (code extensions.gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_courses_name_trgm ON public.courses USING gin (name extensions.gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS public.privilege_tiers (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

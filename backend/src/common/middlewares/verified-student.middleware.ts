@@ -14,7 +14,7 @@ export function verifiedStudentMiddleware(
   if (!req.user.isVerifiedStudent) {
     next(
       new AppError(
-        'Tài khoản chưa được xác thực email sinh viên (.edu). Vui lòng xác thực OTP hoặc SSO trường để mở khóa huy hiệu Verified Student.',
+        'Vui lòng xác minh email sinh viên HUST để sử dụng tính năng này.',
         403,
         'VERIFIED_STUDENT_REQUIRED'
       )

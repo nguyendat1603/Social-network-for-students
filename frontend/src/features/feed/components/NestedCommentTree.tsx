@@ -1,4 +1,5 @@
 ﻿import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CommentItem, VoteType } from '../../../types/feed.types';
 import { LatexMathRenderer } from '../../../components/common/LatexMathRenderer';
 import { AcceptedAnswerBadge } from './AcceptedAnswerBadge';
@@ -50,9 +51,7 @@ export const NestedCommentTree: React.FC<NestedCommentTreeProps> = ({
       {comments.map((c) => {
         const authorLabel = c.is_anonymous
           ? `🎭 @${c.author?.anonymous_handle || 'SinhVienAnDanh'}`
-          : `👤 ${c.author?.full_name || 'Sinh viên'}${
-              c.author?.student_code ? ` (${c.author.student_code})` : ''
-            }`;
+          : `👤 ${c.author?.full_name || 'Sinh viên'}`;
 
         return (
           <div
@@ -79,7 +78,10 @@ export const NestedCommentTree: React.FC<NestedCommentTreeProps> = ({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <strong style={{ fontSize: 13 }}>{authorLabel}</strong>
+                <strong style={{ fontSize: 13 }}>
+                  {!c.is_anonymous && c.author?.id
+                    ? <Link to={`/profile/${encodeURIComponent(c.author.id)}`}>{authorLabel}</Link> : authorLabel}
+                </strong>
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                   {new Date(c.created_at).toLocaleString('vi-VN')}
                 </span>

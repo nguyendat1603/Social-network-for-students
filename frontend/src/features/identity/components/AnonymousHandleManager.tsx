@@ -17,11 +17,12 @@ export const AnonymousHandleManager: React.FC<AnonymousHandleManagerProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || !profile.isVerifiedStudent) return;
     setLoading(true);
     setStatusMsg(null);
     setErrorMsg(null);
     try {
-      await onUpdateHandle(handle);
+      await onUpdateHandle(handle.trim());
       setStatusMsg('Đã cập nhật Biệt danh Ẩn danh (Anonymous Handle) thành công!');
     } catch (err) {
       setErrorMsg(
@@ -100,11 +101,12 @@ export const AnonymousHandleManager: React.FC<AnonymousHandleManagerProps> = ({
         <input aria-label="Biệt danh ẩn danh"
           value={handle}
           onChange={(e) => setHandle(e.target.value)}
+          disabled={!profile.isVerifiedStudent || loading}
           placeholder="VD: BachKhoaAnDanh_9999"
         />
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || !profile.isVerifiedStudent}
           style={{
             background: 'var(--brand-primary)',
             color: '#fff',
@@ -117,9 +119,11 @@ export const AnonymousHandleManager: React.FC<AnonymousHandleManagerProps> = ({
           {loading ? 'Đang cập nhật...' : 'Đổi Biệt danh Ẩn danh'}
         </button>
       </div>
+      <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Ảnh đại diện ẩn danh do hệ thống quản lý; không nhập ảnh riêng tại đây.</p>
 
+      {!profile.isVerifiedStudent && <p role="note">Chỉ tài khoản đã xác minh sinh viên mới có thể đổi biệt danh.</p>}
       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-        Lưu ý bảo mật: Hệ thống chặn đặt biệt danh chứa MSSV thật của bạn và giới hạn đổi biệt danh 30 ngày/lần.
+        Không dùng tên, mã số, email hoặc dấu hiệu nhận diện của bạn. Mỗi lần đổi cách nhau ít nhất 30 ngày.
         {profile.anonymousLastChangedAt && (
           <span>
             {' '}

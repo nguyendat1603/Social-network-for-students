@@ -5,10 +5,15 @@ export type VoteType = 'UPVOTE' | 'DOWNVOTE' | 'HELPFUL';
 export interface PostAuthorInfo {
   id?: string;
   full_name?: string;
-  student_code?: string | null;
   avatar_url?: string | null;
   anonymous_handle?: string;
   anonymous_avatar?: string | null;
+}
+
+export interface ContentPermissions {
+  canEdit: boolean;
+  canDelete: boolean;
+  canAcceptAnswer: boolean;
 }
 
 export interface PostAttachmentItem {
@@ -40,6 +45,7 @@ export interface CommentItem {
   helpful_count: number;
   created_at: string;
   author?: PostAuthorInfo;
+  permissions?: ContentPermissions;
   replies?: CommentItem[];
 }
 
@@ -62,6 +68,7 @@ export interface PostItem {
   accepted_comment_id: string | null;
   created_at: string;
   author?: PostAuthorInfo;
+  permissions?: ContentPermissions;
   faculty?: { id: string; code: string; name: string } | null;
   course?: { id: string; code: string; name: string } | null;
   attachments?: PostAttachmentItem[];

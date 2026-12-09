@@ -1,5 +1,4 @@
-import { sanitizeAnonymousAuthor } from '../../../common/middlewares/anonymous-context.middleware';
-import { UserRole } from '../../../common/constants/roles.constant';
+import { AuthorViewer, sanitizeAnonymousAuthor } from '../../../common/middlewares/anonymous-context.middleware';
 
 const LATEX_DETECTION_REGEX = /(\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\(|\\\[)/;
 const CODE_BLOCK_DETECTION_REGEX = /(```[\s\S]+?```|`[^`\n]+`)/;
@@ -31,25 +30,9 @@ export class PostEngineService {
   formatPostForClient(
     rawPost: Record<string, any>,
     authorProfile?: Record<string, any> | null,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
-    const enriched = {
-      ...rawPost,
-      author: authorProfile
-        ? {
-            id: authorProfile.user_id,
-            full_name: authorProfile.full_name,
-            student_code: authorProfile.student_code,
-            avatar_url: authorProfile.avatar_url,
-            anonymous_handle: authorProfile.anonymous_handle,
-            anonymous_avatar: authorProfile.anonymous_avatar,
-          }
-        : {
-            anonymous_handle: 'SinhVienAnDanh',
-          },
-    };
-
-    return sanitizeAnonymousAuthor(enriched, viewerRole, false);
+    return sanitizeAnonymousAuthor(rawPost, authorProfile, viewer);
   }
 }
 

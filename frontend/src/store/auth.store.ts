@@ -1,46 +1,30 @@
 import { create } from 'zustand';
-import { AcademicProfile } from '../types/identity.types';
+import type { AcademicProfile } from '../types/identity.types';
+import { logoutSession, persistSession, readSession, subscribeToSession } from '../services/session.client';
 
 interface AuthState {
   user: AcademicProfile | null;
   accessToken: string | null;
   isAuthenticated: boolean;
-  setSession: (
-    user: AcademicProfile,
-    accessToken: string,
-    refreshToken: string
-  ) => void;
+  sessionNotice: string | null;
+  setSession: (user: AcademicProfile, accessToken: string, legacyRefreshToken?: string) => void;
   setUser: (user: AcademicProfile) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
-const storedToken = localStorage.getItem('mxh_hssv_access_token');
-const storedUserRaw = localStorage.getItem('mxh_hssv_user');
-const initialUser: AcademicProfile | null = storedUserRaw
-  ? JSON.parse(storedUserRaw)
-  : null;
+function current() {
+  const session = readSession();
+  return { user: session?.user ?? null, accessToken: session?.accessToken ?? null, isAuthenticated: Boolean(session) };
+}
 
-export const useAuthStore = create<AuthState>((set) => ({
-  user: initialUser,
-  accessToken: storedToken,
-  isAuthenticated: Boolean(storedToken && initialUser),
-
-  setSession: (user, accessToken, refreshToken) => {
-    localStorage.setItem('mxh_hssv_access_token', accessToken);
-    localStorage.setItem('mxh_hssv_refresh_token', refreshToken);
-    localStorage.setItem('mxh_hssv_user', JSON.stringify(user));
-    set({ user, accessToken, isAuthenticated: true });
+export const useAuthStore = create<AuthState>(() => ({
+  ...current(),
+  sessionNotice: null,
+  setSession: (user, accessToken) => persistSession({ user, accessToken }),
+  setUser: user => {
+    const session = readSession();
+    if (session?.user.userId === user.userId) persistSession({ ...session, user });
   },
-
-  setUser: (user) => {
-    localStorage.setItem('mxh_hssv_user', JSON.stringify(user));
-    set({ user });
-  },
-
-  logout: () => {
-    localStorage.removeItem('mxh_hssv_access_token');
-    localStorage.removeItem('mxh_hssv_refresh_token');
-    localStorage.removeItem('mxh_hssv_user');
-    set({ user: null, accessToken: null, isAuthenticated: false });
-  },
+  logout: logoutSession,
 }));
+subscribeToSession(notice => useAuthStore.setState({ ...current(), sessionNotice: notice ?? null }));

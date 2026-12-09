@@ -6,6 +6,7 @@ import { useDemoStore } from './demo/demo.store';
 import { DemoUnavailable } from './demo/DemoMode';
 import { AcademicProfilePage } from './features/identity/pages/AcademicProfilePage';
 import { LoginPage } from './features/identity/pages/LoginPage';
+import { ForgotPasswordPage } from './features/identity/pages/ForgotPasswordPage';
 import { OtpVerificationPage } from './features/identity/pages/OtpVerificationPage';
 import { RegisterEduPage } from './features/identity/pages/RegisterEduPage';
 import { SsoCallbackPage } from './features/identity/pages/SsoCallbackPage';
@@ -27,15 +28,20 @@ import { NotificationsPage } from './features/communication/pages/NotificationsP
 import { AcademicKarmaPage } from './features/moderation/pages/AcademicKarmaPage';
 import { AdminModerationDashboardPage } from './features/moderation/pages/AdminModerationDashboardPage';
 
-const ProtectedRoute: React.FC<{ children: React.ReactElement; demoAllowed?: boolean }> = ({
+const ProtectedRoute: React.FC<{ children: React.ReactElement; demoAllowed?: boolean; verified?: boolean; staff?: boolean }> = ({
   children,
   demoAllowed = true,
+  verified,
+  staff,
 }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const demo = useDemoStore(state => state.active);
    if (demo) return demoAllowed ? children : <DemoUnavailable />;
   if (!isAuthenticated) {
     return <Navigate to={APP_ROUTES.LOGIN} replace />;
+  }
+  if ((verified && !user?.isVerifiedStudent) || (staff && user?.role !== 'ADMIN' && user?.role !== 'MODERATOR')) {
+    return <Navigate to={APP_ROUTES.ACADEMIC_PROFILE} replace />;
   }
   return children;
 };
@@ -65,6 +71,7 @@ export const AppRouter: React.FC = () => {
         <Route path={APP_ROUTES.LOGIN} element={<LoginPage />} />
         <Route path={APP_ROUTES.REGISTER_EDU} element={<RegisterEduPage />} />
         <Route path={APP_ROUTES.VERIFY_OTP} element={<OtpVerificationPage />} />
+        <Route path={APP_ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
         <Route path={APP_ROUTES.SSO_CALLBACK} element={<SsoCallbackPage />} />
         <Route
           path={APP_ROUTES.ACADEMIC_PROFILE}
@@ -74,6 +81,9 @@ export const AppRouter: React.FC = () => {
             </ProtectedRoute>
           }
         />
+        <Route path={APP_ROUTES.STUDENT_PROFILE} element={
+          <ProtectedRoute demoAllowed={false}><AcademicProfilePage /></ProtectedRoute>
+        } />
 
         {/* Module 2: Academic Discussion & Feed */}
         <Route path={APP_ROUTES.COURSES} element={<ProtectedRoute><CourseDirectoryPage /></ProtectedRoute>} />
@@ -122,7 +132,7 @@ export const AppRouter: React.FC = () => {
         <Route
           path={APP_ROUTES.GROUP_WORKSPACE}
           element={
-            <ProtectedRoute>
+            <ProtectedRoute verified>
               <GroupWorkspacePage />
             </ProtectedRoute>
           }
@@ -179,7 +189,7 @@ export const AppRouter: React.FC = () => {
         <Route
           path={APP_ROUTES.MESSENGER}
           element={
-            <ProtectedRoute>
+            <ProtectedRoute verified>
               <MessengerPage />
             </ProtectedRoute>
           }
@@ -205,7 +215,7 @@ export const AppRouter: React.FC = () => {
         <Route
           path={APP_ROUTES.MODERATION_DASHBOARD}
           element={
-            <ProtectedRoute demoAllowed={false}>
+            <ProtectedRoute demoAllowed={false} staff>
               <AdminModerationDashboardPage />
             </ProtectedRoute>
           }

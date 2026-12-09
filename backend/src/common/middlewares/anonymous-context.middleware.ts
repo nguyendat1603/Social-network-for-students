@@ -1,50 +1,36 @@
-import { UserRole } from '../constants/roles.constant';
-
-export interface AuthorSortableEntity {
-  author_id?: string;
-  is_anonymous?: boolean;
-  author?: {
-    id?: string;
-    full_name?: string;
-    student_code?: string | null;
-    avatar_url?: string | null;
-    anonymous_handle?: string;
-    anonymous_avatar?: string | null;
-  };
+export interface AuthorViewer {
+  userId: string;
+  isVerifiedStudent: boolean;
 }
 
-/**
- * Controlled Anonymity Helper:
- * Masks real identity fields (`author_id`, `full_name`, `student_code`, `avatar_url`)
- * when `is_anonymous === true`, unless the viewer is a Moderator or Admin inspecting violations.
- */
-export function sanitizeAnonymousAuthor<T extends AuthorSortableEntity>(
+interface AuthorProfile {
+  user_id?: string;
+  full_name?: string;
+  avatar_url?: string | null;
+  anonymous_handle?: string;
+}
+
+// Public serializers never have a moderator bypass. Moderation trace needs an audited API.
+export function sanitizeAnonymousAuthor<T extends Record<string, unknown>>(
   entity: T,
-  viewerRole?: UserRole,
-  includeModeratorTrace = false
-): T {
-  if (!entity.is_anonymous) {
-    return entity;
-  }
-
-  const isPrivilegedMod =
-    includeModeratorTrace &&
-    (viewerRole === UserRole.ADMIN || viewerRole === UserRole.MODERATOR);
-
-  if (isPrivilegedMod) {
-    return entity;
-  }
-
-  const anonymousHandle =
-    entity.author?.anonymous_handle || 'SinhVienAnDanh';
-  const anonymousAvatar = entity.author?.anonymous_avatar || null;
-
+  profile?: AuthorProfile | null,
+  viewer?: AuthorViewer
+) {
+  const { author_id, is_anonymous, author: _author, anonymous_handle: _handle,
+    anonymous_avatar: _avatar, permissions: _permissions, ...fields } = entity;
+  const owner = Boolean(viewer?.isVerifiedStudent && viewer.userId === author_id);
   return {
-    ...entity,
-    author_id: undefined,
-    author: {
-      anonymous_handle: anonymousHandle,
-      anonymous_avatar: anonymousAvatar,
+    ...fields,
+    is_anonymous,
+    ...(is_anonymous ? {} : { author_id }),
+    author: is_anonymous ? {
+      anonymous_handle: profile?.anonymous_handle || 'SinhVienAnDanh',
+      anonymous_avatar: null,
+    } : {
+      id: author_id,
+      full_name: profile?.full_name,
+      avatar_url: profile?.avatar_url ?? null,
     },
+    permissions: { canEdit: owner, canDelete: owner, canAcceptAnswer: owner && entity.post_type === 'QUESTION' },
   };
 }

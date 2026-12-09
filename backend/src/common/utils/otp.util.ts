@@ -1,22 +1,21 @@
-import crypto from 'crypto';
-import { sha256Hash } from './hash.util';
+import { createHmac, randomInt } from 'node:crypto';
+import { envConfig } from '../../config/env.config';
+import { AppError } from './response.util';
 
-export function generateSixDigitOtp(): string {
-  return crypto.randomInt(100000, 999999 + 1).toString();
+export type OtpPurpose = 'VERIFY' | 'RESET';
+
+export function identityDigest(...parts: string[]) {
+  const secret = envConfig.identityPepper;
+  if (!/^[a-f\d]{64}$/i.test(secret)) {
+    throw new AppError('Dịch vụ định danh chưa được cấu hình.', 503, 'AUTH_UNAVAILABLE');
+  }
+  return createHmac('sha256', Buffer.from(secret, 'hex')).update(JSON.stringify(parts)).digest('hex');
 }
 
-export function hashOtpCode(otpCode: string, email: string): string {
-  return sha256Hash(`${email.toLowerCase().trim()}:${otpCode.trim()}`);
+export function generateOtp() {
+  return randomInt(0, 1_000_000).toString().padStart(6, '0');
 }
 
-export function verifyOtpCodeHash(
-  otpCode: string,
-  email: string,
-  expectedHash: string
-): boolean {
-  const actualHash = hashOtpCode(otpCode, email);
-  const actualBuf = Buffer.from(actualHash, 'hex');
-  const expectedBuf = Buffer.from(expectedHash, 'hex');
-  if (actualBuf.length !== expectedBuf.length) return false;
-  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+export function otpDigest(purpose: OtpPurpose, email: string, code: string) {
+  return identityDigest('m1-otp-v1', purpose, email, code);
 }

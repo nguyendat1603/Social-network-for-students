@@ -1,53 +1,85 @@
-import { Router } from 'express';
+import { Request, Response, RequestHandler, Router } from 'express';
+import { z } from 'zod';
 import { authMiddleware } from '../../common/middlewares/auth.middleware';
 import { verifiedStudentMiddleware } from '../../common/middlewares/verified-student.middleware';
-import { identityController } from './identity.controller';
+import { verifyAccessToken } from '../../common/utils/jwt.util';
+import { AppError, sendSuccess } from '../../common/utils/response.util';
+import { envConfig } from '../../config/env.config';
+import { identityRepository } from './identity.repository';
+import { identityService } from './identity.service';
+import { loginSchema, registerEduSchema, resendOtpSchema, resetPasswordSchema,
+  updateAcademicProfileSchema, updateAnonymousHandleSchema, verifyOtpSchema } from './identity.validation';
+import { academicProfileService } from './services/academic-profile.service';
+import { changeAnonymousHandle } from './services/anonymous-handle.service';
 
 const router = Router();
+const cookieName = envConfig.nodeEnv === 'production' ? '__Secure-campus_refresh' : 'campus_refresh';
+const cookieOptions = { httpOnly: true, secure: envConfig.nodeEnv === 'production',
+  sameSite: 'lax' as const, path: '/api/v1/identity' };
+const ip = (req: Request) => req.ip || 'unknown';
+const endpoint = (handler: (req: Request, res: Response) => unknown | Promise<unknown>): RequestHandler =>
+  (req, res, next) => { Promise.resolve().then(() => handler(req, res)).catch(next); };
 
-// Public Academic Catalog (Faculties & Courses)
-router.get('/catalog', (req, res, next) =>
-  identityController.getCatalog(req, res, next)
-);
+const sessionRequest: RequestHandler = (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  const origin = req.get('Origin');
+  if (req.get('X-Campus-Session') !== '1' || (origin && origin !== envConfig.corsOrigin)) {
+    next(new AppError('Nguồn yêu cầu phiên không hợp lệ.', 403, 'INVALID_SESSION_ORIGIN'));
+    return;
+  }
+  next();
+};
 
-// Registration & Student Verification (.edu OTP & School SSO OAuth2)
-router.post('/register-edu', (req, res, next) =>
-  identityController.registerEdu(req, res, next)
-);
-router.post('/verify-otp', (req, res, next) =>
-  identityController.verifyOtp(req, res, next)
-);
-router.post('/resend-otp', (req, res, next) =>
-  identityController.resendOtp(req, res, next)
-);
-router.post('/login', (req, res, next) =>
-  identityController.login(req, res, next)
-);
-router.post('/oauth/school/callback', (req, res, next) =>
-  identityController.schoolSsoCallback(req, res, next)
-);
-router.post('/refresh', (req, res, next) =>
-  identityController.refresh(req, res, next)
-);
+function readCookie(req: Request) {
+  return req.headers.cookie?.split(';').map(item => item.trim())
+    .find(item => item.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
+}
+function sessionResponse(res: Response, session: { cookie: string; expiresAt: string | number; data: unknown }) {
+  res.cookie(cookieName, session.cookie, { ...cookieOptions, expires: new Date(session.expiresAt) });
+  return sendSuccess(res, session.data);
+}
 
-// Protected Academic Profile & Anonymous Handle Routes
-router.get('/profile/me', authMiddleware, (req, res, next) =>
-  identityController.getMyProfile(req, res, next)
-);
-router.get('/profile/:userId', authMiddleware, (req, res, next) =>
-  identityController.getProfileByUserId(req, res, next)
-);
-router.put(
-  '/profile',
-  authMiddleware,
-  verifiedStudentMiddleware,
-  (req, res, next) => identityController.updateMyProfile(req, res, next)
-);
-router.patch(
-  '/anonymous-handle',
-  authMiddleware,
-  verifiedStudentMiddleware,
-  (req, res, next) => identityController.updateAnonymousHandle(req, res, next)
-);
+router.get('/catalog', endpoint(async (_req, res) => sendSuccess(res, await identityRepository.listFacultiesAndCourses())));
+router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.post('/register-edu', endpoint(async (req, res) =>
+  sendSuccess(res, await identityService.registerWithEduEmail(registerEduSchema.parse(req.body), ip(req)), null, 202)));
+router.post('/resend-otp', endpoint(async (req, res) =>
+  sendSuccess(res, await identityService.resendEduOtp(resendOtpSchema.parse(req.body).email, ip(req)), null, 202)));
+router.post('/verify-otp', sessionRequest, endpoint(async (req, res) =>
+  sessionResponse(res, await identityService.verifyEduOtp(verifyOtpSchema.parse(req.body), ip(req)))));
+router.post('/forgot-password', endpoint(async (req, res) =>
+  sendSuccess(res, await identityService.forgotPassword(resendOtpSchema.parse(req.body).email, ip(req)), null, 202)));
+router.post('/reset-password', endpoint(async (req, res) =>
+  sendSuccess(res, await identityService.resetPassword(resetPasswordSchema.parse(req.body), ip(req)))));
+router.post('/login', sessionRequest, endpoint(async (req, res) =>
+  sessionResponse(res, await identityService.login(loginSchema.parse(req.body), ip(req)))));
+router.post('/refresh', sessionRequest, endpoint(async (req, res) => {
+  try { return sessionResponse(res, await identityService.refresh(readCookie(req))); }
+  catch (error) {
+    if (error instanceof AppError && [401, 403].includes(error.statusCode)) res.clearCookie(cookieName, cookieOptions);
+    throw error;
+  }
+}));
+router.post('/logout', sessionRequest, endpoint(async (req, res) => {
+  const header = req.get('Authorization');
+  let actor;
+  if (header?.startsWith('Bearer ')) {
+    try { actor = verifyAccessToken(header.slice(7)); } catch { /* refresh cookie may still authorize logout */ }
+  }
+  await identityService.logout(readCookie(req), actor);
+  res.clearCookie(cookieName, cookieOptions);
+  return sendSuccess(res, { loggedOut: true });
+}));
+router.post('/oauth/school/callback', endpoint(() => {
+  throw new AppError('SSO chưa được cấu hình. Vui lòng đăng nhập bằng email trường.', 501, 'SSO_NOT_CONFIGURED');
+}));
+router.get('/profile/me', authMiddleware, endpoint(async (req, res) =>
+  sendSuccess(res, await academicProfileService.getAcademicProfile(req.user!.userId, req.user!.userId))));
+router.get('/profile/:userId', authMiddleware, endpoint(async (req, res) =>
+  sendSuccess(res, await academicProfileService.getAcademicProfile(z.string().uuid().parse(req.params.userId)))));
+router.put('/profile', authMiddleware, endpoint(async (req, res) =>
+  sendSuccess(res, await academicProfileService.updateAcademicProfile(req.user!.userId, updateAcademicProfileSchema.parse(req.body)))));
+router.patch('/anonymous-handle', authMiddleware, verifiedStudentMiddleware, endpoint(async (req, res) =>
+  sendSuccess(res, await changeAnonymousHandle(req.user!.userId, updateAnonymousHandleSchema.parse(req.body).anonymousHandle))));
 
 export const identityRoutes = router;

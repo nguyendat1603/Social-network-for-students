@@ -1,6 +1,5 @@
 import { supabase } from '../../../database';
-import { UserRole } from '../../../common/constants/roles.constant';
-import { sanitizeAnonymousAuthor } from '../../../common/middlewares/anonymous-context.middleware';
+import { AuthorViewer, sanitizeAnonymousAuthor } from '../../../common/middlewares/anonymous-context.middleware';
 import { AppError } from '../../../common/utils/response.util';
 import { CreateCourseReviewInput } from '../course-review.types';
 import { reviewStatisticsService } from './review-statistics.service';
@@ -13,7 +12,7 @@ export class LecturerReviewService {
   async createReview(
     authorId: string,
     input: CreateCourseReviewInput,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
     let dupQuery = supabase
       .from('course_reviews')
@@ -82,23 +81,7 @@ export class LecturerReviewService {
       .eq('user_id', authorId)
       .maybeSingle();
 
-    const sanitizedReview = sanitizeAnonymousAuthor(
-      {
-        ...created,
-        author: profile
-          ? {
-              id: profile.user_id,
-              full_name: profile.full_name,
-              student_code: profile.student_code,
-              avatar_url: profile.avatar_url,
-              anonymous_handle: profile.anonymous_handle,
-              anonymous_avatar: profile.anonymous_avatar,
-            }
-          : { anonymous_handle: 'SinhVienAnDanh' },
-      },
-      viewerRole,
-      false
-    );
+    const sanitizedReview = sanitizeAnonymousAuthor(created, profile, viewer);
 
     return {
       review: sanitizedReview,

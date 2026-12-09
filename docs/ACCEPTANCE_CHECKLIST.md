@@ -25,6 +25,7 @@ node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177
 node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177 all-routes
 node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177 regressions
 node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177 demo-dev
+node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177 m1-identity
 ```
 
 Sau build, chạy preview riêng `npm --prefix frontend run preview -- --host 127.0.0.1 --port 4177 --strictPort`, rồi `node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:4177 demo-prod`.
@@ -33,12 +34,32 @@ Fixture browser intercept API, auth giả chỉ trong profile tạm; screenshot/
 
 ## 2. M1 — Dev 1
 
+**Development implemented — Pending final acceptance.** Owner hoãn nghiệm thu thủ công của cả sáu nhóm đến giai đoạn tích hợp cuối. Đã ghi nhận vướng mắc với SMTP inbox tạm và xác minh OTP thủ công không thành công; nguyên nhân gốc chưa xác nhận. Các ô bên dưới không được tick chỉ từ bằng chứng tự động.
+
 - [ ] **M1.1** HUST email hợp lệ đăng ký/nhận OTP thật; sai domain, expired/wrong/replayed OTP, max attempts, cooldown/resend/rate-limit, mail lỗi có xử lý.
 - [ ] **M1.2** Login/logout/expiry/refresh rotation/revocation; logout và password reset làm vô hiệu phiên theo contract, không infinite retry.
 - [ ] **M1.3** Recovery một lần có TTL, không enumeration, reset sai/expired token bị chặn, không lộ credential.
 - [ ] **M1.4** Own profile/skills read/write/reload; unique MSSV; unverified chỉ sửa field được phép, không tự verified/role/status/Karma.
 - [ ] **M1.5** Public named response không handle, anonymous không real ID/name/avatar/MSSV; nested/comment/review/notification/profile/errors không correlation; owner dùng permission flags; moderator trace có audit.
 - [ ] **M1.6** Auth matrix backend: guest/unverified/verified/outsider/MODERATOR/ADMIN; staff không mặc định đọc private chat; forged body/role/demo flag không bypass.
+
+M1 đã có evidence SQL/HTTP/SMTP loopback và browser fixtures ([status](IMPLEMENTATION_STATUS.md), [setup](M1_IDENTITY_SETUP.md)). Giữ ô chưa tick cho đến khi owner xác nhận Supabase/PostgREST thật, inbox, TLS/cookie, reload/restart/multi-tab, account sanction + hai tài khoản, privacy Dev 2 (MSSV và legacy notification) và quy trình trace có audit (M5). Không chạy test write trên DB chưa định danh.
+
+Kiểm thử tự động `m1-local-e2e` đạt: Chrome → Express thật → adapter test → PostgreSQL loopback thật + SMTP local. `m1-local-inbox` đạt việc hiển thị thư trên hai URL loopback. Xem [setup](M1_IDENTITY_SETUP.md#nghiệm-thu-thủ-công-chỉ-ở-local-không-cần-supabase-cloud). Đây không phải PostgREST hay nghiệm thu thủ công và không thay gate dưới.
+
+### M1 — Gate tích hợp Supabase shared hoãn đến giai đoạn cuối
+
+Chỉ tiếp tục khi tích hợp cuối **sau khi phát triển M1, M2, M5**. Không điều tra/đụng cloud hoặc yêu cầu credential trong vòng local này.
+
+- [ ] **Preflight/backup:** xác nhận đúng dự án được duyệt và quyền tới DB; kiểm backup có thể khôi phục; chạy read-only preflight, kiểm schema drift, extension, normalized-email collisions và snapshot dữ liệu trước khi apply.
+- [ ] **Migration:** kiểm thứ tự schema/version và compatibility với migration M2/M5/Dev 2; apply M1 một lần nếu chưa có, transaction, postflight bảo toàn ID/account/academic/history và ghi version. Không seed hay reset DB shared.
+- [ ] **RLS/grants:** thử trực tiếp từ `anon`, `authenticated`, `service_role`, gồm raw tables, column grants, view/RPC drift, sensitive fields và app owner/guest boundary; không ghi key vào evidence.
+- [ ] **PostgREST thực:** SDK → schema cache → RPC names/arguments/result/error trong môi trường shared; chạy luồng M1 và role/status/cạnh tranh với tài khoản tổng hợp qua browser → API → DB.
+- [ ] **SMTP thật:** sender/provider đã xác minh, TLS, inbox HUST được phép, delivery/bounce và phát OTP VERIFY/RESET không lộ thông tin. Inbox loopback không thay gate này.
+- [ ] **Cookie/HTTPS production:** HTTPS same-site, CORS/CSRF, Secure/HttpOnly, no-store, reload/restart, multi-tab, hết hạn/replay/thu hồi/logout.
+- [ ] **Cross-module:** kiểm member/participant/owner và quyền người nhận DM, bỏ MSSV/email/lớp/handle khỏi DTO không phải owner, redaction legacy anonymous notification, trace/audit M5; không đổi owner Dev 2.
+- [ ] **Advisories:** rà lại Zod high runtime và tsx/esbuild dev; cập nhật có kiểm tương thích hoặc ghi quyết định chấp nhận rủi ro trước phát hành. Không coi giới hạn body local là fix dependency.
+- [ ] **Nghiệm thu thủ công:** ghi bằng chứng riêng cho từng ô M1.1–M1.6 ở trên, chạy lại truy cập inbox và xác minh OTP end-to-end, ghi nhận nguyên nhân nếu lỗi tái diễn. Chỉ owner xác nhận hoàn tất sau kết quả thực tế.
 
 ## 3. M2 — Dev 1
 

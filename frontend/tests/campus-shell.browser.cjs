@@ -7,8 +7,12 @@ const { mkdirSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 const baseUrl = process.argv[2] || 'http://127.0.0.1:5175';
 const regressions = process.argv[3] === 'regressions';
+const m1Ui = process.argv[3] === 'm1-identity';
+const m1Inbox = process.argv[3] === 'm1-local-inbox';
+const m1Local = m1Inbox || process.argv[3] === 'm1-local-e2e';
+const m1Running = m1Local || process.argv[3] === 'm1-running-readonly';
 const allRoutes = process.argv[3] === 'all-routes' || regressions;
-const demoTest = allRoutes ? undefined : process.argv[3]; // demo-dev or demo-prod (use a Vite preview URL)
+const demoTest = allRoutes || m1Ui || m1Running ? undefined : process.argv[3]; // demo-dev or demo-prod
 const artifacts = path.join(process.env.LOCALAPPDATA, 'Temp', 'opencode', `campus-shell-${Date.now()}-${process.pid}`);
 mkdirSync(artifacts, { recursive: true });
 const browser = spawn(process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
@@ -39,6 +43,7 @@ async function main() {
     documentId: fixtureExports.demoRead(`/resources?courseCode=${course.code}`)[0].id,
   };
   const profile = { userId: 'browser-test', fullName: 'Browser QA Student', email: 'qa@sis.hust.edu.vn', role: 'ADMIN', isVerifiedStudent: true, karmaPoints: 10, skills: [], faculty: null, facultyId: null, anonymousHandle: 'qa-student', studentCode: '20260001' };
+  const publicId = '0550181a-0000-4000-8000-000000000001';
   let rejectWrites = false;
   let catalogMode = 'normal';
   const exceptions = [];
@@ -69,6 +74,16 @@ async function main() {
         try { data = fixtureExports.demoRead(pathname.replace('/api/v1', '') + new URL(request.url).search); } catch { data = []; }
         if (pathname.endsWith('/identity/profile/me')) data = profile;
       }
+      if (m1Ui) {
+        if (pathname.endsWith('/identity/register-edu')) data = { email: 'fixture@sis.hust.edu.vn', message: 'Đã nhận yêu cầu OTP fixture.' };
+        if (pathname.endsWith('/identity/verify-otp')) data = { user: profile, accessToken: 'browser-m1-only' };
+        if (pathname.endsWith('/identity/profile/me')) data = profile;
+        if (pathname.endsWith(`/identity/profile/${publicId}`)) {
+          data = { userId: publicId, fullName: 'Hồ sơ công khai fixture', bio: 'Giới thiệu fixture', skills: [], isVerifiedStudent: true, karmaPoints: 3 };
+        }
+        if (pathname.endsWith('/identity/forgot-password')) data = { message: 'Nếu hợp lệ, mã sẽ được gửi.' };
+        if (pathname.endsWith('/identity/reset-password')) data = { message: 'Đã đổi mật khẩu fixture.' };
+      }
       if (regressions) {
         if (pathname.endsWith('/identity/catalog') && catalogMode === 'empty') data = { faculties: [], courses: [] };
         if (pathname.endsWith('/communication/conversations')) data = ['A','B'].map(id => ({id, type:'DIRECT', created_at:'2026-11-12T08:00:00Z', last_message_at:'2026-11-12T08:00:00Z', participants:[{user_id:'peer-'+id,user:{id:'peer-'+id,full_name:'Peer '+id}}]}));
@@ -85,8 +100,9 @@ async function main() {
         requestId, responseCode: rejected ? 500 : 200,
         responseHeaders: [
           { name: 'Content-Type', value: 'application/json' },
-          { name: 'Access-Control-Allow-Origin', value: '*' },
-          { name: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' },
+          { name: 'Access-Control-Allow-Origin', value: new URL(baseUrl).origin },
+          { name: 'Access-Control-Allow-Credentials', value: 'true' },
+          { name: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization, X-Campus-Session' },
           { name: 'Access-Control-Allow-Methods', value: 'GET, POST, PATCH, PUT, DELETE, OPTIONS' },
         ],
         body: Buffer.from(JSON.stringify(rejected ? { success: false, data: null, error: { message: 'QA write rejected' } } : { success: true, data, meta: null, error: null })).toString('base64'),
@@ -99,10 +115,10 @@ async function main() {
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
-    // Intercept API in every mode, including demo: accidental requests never hit a real DB.
-    await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
+    // Fixture modes intercept every API request. Explicit real-local modes do not.
+    if (!m1Running) await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
     let authScript;
-    if (!demoTest) authScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    if (!demoTest && !m1Ui && !m1Running) authScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       if (location.origin === new URL(${JSON.stringify(baseUrl)}).origin && !localStorage.getItem('mxh_hssv_access_token')) {
         localStorage.setItem('mxh_hssv_access_token', 'browser-test-only');
         localStorage.setItem('mxh_hssv_user', JSON.stringify({ userId: 'browser-test', fullName: 'Kiểm thử giao diện', role: ${allRoutes ? "'ADMIN'" : "'VERIFIED_STUDENT'"}, isVerifiedStudent: true, karmaPoints: 0, skills: [] }));
@@ -120,6 +136,78 @@ async function main() {
       }
       throw new Error(`Timed out: ${expression}`);
     };
+    if (m1Local) {
+      await require('./m1-local.browser.cjs')({ send,evaluate,until,baseUrl,assert,inboxOnly:m1Inbox });
+      assert.equal(exceptions.length, 0, 'Unexpected browser runtime exceptions in M1 local');
+      return;
+    }
+    if (m1Running) {
+      const origin = new URL(baseUrl);
+      assert.equal(origin.hostname, 'localhost', 'Real-backend browser smoke is local only');
+      await send('Page.navigate', { url: `${baseUrl}/profile/${publicId}` });
+      await until(`location.pathname === '/login' && !!document.getElementById('login-email')`);
+      const result = await evaluate(`(async () => {
+        const { API_CONFIG } = await import('/src/config/api.config.ts');
+        if (API_CONFIG.baseUrl !== 'http://localhost:4000/api/v1') throw new Error('Unexpected API host');
+        const [health, member, csrf] = await Promise.all([
+          fetch(API_CONFIG.baseUrl + '/health'),
+          fetch(API_CONFIG.baseUrl + '/identity/profile/${publicId}'),
+          fetch(API_CONFIG.baseUrl + '/identity/refresh', { method: 'POST', credentials: 'include' }),
+        ]);
+        return [health.status, member.status, member.headers.get('cache-control'), csrf.status];
+      })()`);
+      assert.deepEqual(result, [200, 401, 'private, no-store', 403]);
+      assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
+      console.log('PASS real browser → local Express (no fixtures): health, member-profile auth, no-store, CSRF; no Supabase write');
+      return;
+    }
+    if (m1Ui) {
+      const fill = (id, value) => evaluate(`(() => {
+        const el = document.getElementById(${JSON.stringify(id)});
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
+        el.dispatchEvent(new Event('input', {bubbles:true}));
+      })()`);
+      const go = async (route, selector) => {
+        await send('Page.navigate', { url: baseUrl + route });
+        await until(`!!document.querySelector(${JSON.stringify(selector)})`);
+      };
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await go('/register-edu', '#register-email');
+      assert.equal(await evaluate(`document.querySelectorAll('main form input').length`), 4);
+      await fill('register-name', 'Fixture Student');
+      await fill('register-email', 'fixture@sub.hust.edu.vn');
+      await fill('register-password', 'fixture-password');
+      await fill('register-confirm', 'fixture-password');
+      await evaluate(`document.querySelector('main form button').click()`);
+      await until(`document.querySelector('[role=alert]')?.textContent.includes('hust.edu.vn')`);
+      assert.equal(requestUrls.some(url => url.endsWith('/identity/register-edu')), false);
+      await fill('register-email', 'fixture@sis.hust.edu.vn');
+      await evaluate(`document.querySelector('main form button').click()`);
+      await until(`location.pathname === '/verify-otp' && !!document.querySelector('#verify-password')`);
+      assert.equal(await evaluate(`document.querySelector('#verify-email').value`), 'fixture@sis.hust.edu.vn');
+      await fill('verify-otp', '123456');
+      await fill('verify-password', 'fixture-password');
+      await evaluate(`document.querySelector('main form button[type=submit]').click()`);
+      await until(`location.pathname === '/profile' && document.querySelector('main')?.textContent.includes('Browser QA Student')`);
+      assert.equal(await evaluate(`document.querySelector('main').textContent.includes('20260001')`), true);
+      await go(`/profile/${publicId}`, 'main h1');
+      await until(`document.querySelector('main h1')?.textContent.includes('Hồ sơ công khai fixture')`);
+      assert.equal(await evaluate(`document.querySelector('main').textContent.includes('20260001')`), false);
+      assert.equal(await evaluate(`!!document.querySelector('main [data-start-direct-message]')`), true);
+      await go('/forgot-password', '#recovery-email');
+      await fill('recovery-email', 'fixture@sis.hust.edu.vn');
+      await evaluate(`document.querySelector('main form button').click()`);
+      await until(`!!document.querySelector('#recovery-code')`);
+      await fill('recovery-code', '123456');
+      await fill('recovery-password', 'fixture-new-password');
+      await fill('recovery-confirm', 'fixture-new-password');
+      await evaluate(`document.querySelectorAll('main form button')[1].click()`);
+      await until(`location.pathname === '/login' && document.querySelector('[role=status]')?.textContent.includes('Đã đổi mật khẩu')`);
+      assert.equal(await evaluate(`document.documentElement.scrollWidth > innerWidth + 1`), false);
+      assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
+      console.log('PASS M1 fixture screens: invalid domain, register → verify → own/public profile → recovery');
+      return;
+    }
     if (regressions) {
       await require('./campus-ux-regressions.browser.cjs')({ send, evaluate, until, baseUrl, assert, artifacts, sample, setCatalogMode: value => { catalogMode = value; } });
       assert.equal(exceptions.length, 0, JSON.stringify(exceptions));

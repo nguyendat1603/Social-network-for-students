@@ -4,7 +4,6 @@ import { MainLayout } from '../../../components/layout/MainLayout';
 import { RichTextEditor } from '../../../components/common/RichTextEditor';
 import { APP_ROUTES } from '../../../config/routes.config';
 import { useAnonymousMode } from '../../../hooks/useAnonymousMode';
-import { useAuth } from '../../../hooks/useAuth';
 import { feedService } from '../../../services/feed.service';
 import { PostItem, VoteType } from '../../../types/feed.types';
 import { NestedCommentTree } from '../components/NestedCommentTree';
@@ -12,7 +11,6 @@ import { PostCard } from '../components/PostCard';
 
 export const PostDetailPage: React.FC = () => {
   const { postId } = useParams<{ postId: string }>();
-  const { user } = useAuth();
   const { isAnonymousActive } = useAnonymousMode();
 
   const [post, setPost] = useState<PostItem | null>(null);
@@ -59,9 +57,7 @@ export const PostDetailPage: React.FC = () => {
     );
   }
 
-  const canAcceptAnswer =
-    post.post_type === 'QUESTION' &&
-    Boolean(user && post.author?.id && post.author.id === user.userId);
+  const canAcceptAnswer = post.permissions?.canAcceptAnswer ?? false;
 
   return (
     <MainLayout courseCode={post?.courseTags?.[0]?.code}>

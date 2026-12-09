@@ -22,10 +22,12 @@ export const Navbar: React.FC = () => {
   const isAuthenticated = sessionAuthenticated && !demo;
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    useDemoStore.getState().exit();
-    logout();
-    navigate(APP_ROUTES.LOGIN);
+  const handleLogout = async () => {
+    try {
+      if (demo) useDemoStore.getState().exit();
+      else await logout();
+      navigate(APP_ROUTES.LOGIN);
+    } catch { window.alert('Không thể kết thúc phiên. Vui lòng thử lại.'); }
   };
 
   return (

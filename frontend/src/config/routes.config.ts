@@ -2,8 +2,10 @@ export const APP_ROUTES = {
   LOGIN: '/login',
   REGISTER_EDU: '/register-edu',
   VERIFY_OTP: '/verify-otp',
+  FORGOT_PASSWORD: '/forgot-password',
   SSO_CALLBACK: '/oauth/callback',
   ACADEMIC_PROFILE: '/profile',
+  STUDENT_PROFILE: '/profile/:userId',
   COURSES: '/courses',
 
   // Module 2: Academic Feed

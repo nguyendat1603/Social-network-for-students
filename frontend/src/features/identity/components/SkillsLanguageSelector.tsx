@@ -57,11 +57,12 @@ export const SkillsLanguageSelector: React.FC<SkillsLanguageSelectorProps> = ({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '2fr 1fr 1fr auto',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
           gap: 10,
         }}
       >
         <input aria-label="Tên kỹ năng"
+          maxLength={100}
           value={skillName}
           onChange={(e) => setSkillName(e.target.value)}
           placeholder="VD: TypeScript, React, STM32, IELTS 7.5, JLPT N2..."
@@ -88,6 +89,7 @@ export const SkillsLanguageSelector: React.FC<SkillsLanguageSelectorProps> = ({
         <button
           type="button"
           onClick={handleAddSkill}
+          disabled={!skillName.trim() || skills.length >= 30}
           style={{
             background: 'var(--bg-elevated)',
             color: 'var(--color-charcoal-ink)',
@@ -130,6 +132,7 @@ export const SkillsLanguageSelector: React.FC<SkillsLanguageSelectorProps> = ({
             <span style={{ opacity: 0.75 }}>({s.proficiencyLevel})</span>
             <button
               type="button"
+              aria-label={`Xóa kỹ năng ${s.skillName}`}
               onClick={() => handleRemoveSkill(idx)}
               style={{
                 background: 'transparent',

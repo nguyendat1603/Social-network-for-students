@@ -10,7 +10,8 @@ interface AcademicInfoFormProps {
   profile: AcademicProfile;
   faculties: FacultyItem[];
   onSave: (payload: {
-    studentCode?: string;
+    studentCode?: string | null;
+    avatarUrl?: string | null;
     fullName?: string;
     facultyId?: string | null;
     major?: string | null;
@@ -29,6 +30,7 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
 }) => {
   const [fullName, setFullName] = useState(profile.fullName || '');
   const [studentCode, setStudentCode] = useState(profile.studentCode || '');
+  const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl || '');
   const [facultyId, setFacultyId] = useState(profile.facultyId || '');
   const [major, setMajor] = useState(profile.major || '');
   const [cohort, setCohort] = useState(profile.cohort || '');
@@ -42,13 +44,25 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setMessage(null);
     setError(null);
+    if (avatarUrl.trim()) {
+      try {
+        const parsed = new URL(avatarUrl.trim());
+        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
+      } catch {
+        setError('Đường dẫn ảnh phải là URL hợp lệ bắt đầu bằng http:// hoặc https://.');
+        setSaving(false);
+        return;
+      }
+    }
     try {
       await onSave({
         fullName,
-        studentCode: studentCode.trim() || undefined,
+        studentCode: studentCode.trim() || null,
+        avatarUrl: avatarUrl.trim() || null,
         facultyId: facultyId || null,
         major: major.trim() || null,
         cohort: cohort.trim() || null,
@@ -57,7 +71,7 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
         bio: bio.trim() || null,
         skills,
       });
-      setMessage('Đã lưu Hồ sơ học thuật lên Supabase Online thành công!');
+      setMessage('Đã lưu hồ sơ học thuật.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi khi lưu hồ sơ.');
     } finally {
@@ -83,12 +97,13 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
           📚 Hồ sơ Học thuật (Academic Profile)
         </h3>
         <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-          Thông tin dùng để ghép nhóm đồ án và cá nhân hóa bảng tin theo Khoa/Viện & Học phần.
+          Thông tin học tập do bạn tự khai; xác minh email không xác nhận tình trạng nhập học.
         </p>
       </div>
 
       {message && (
         <div
+          role="status"
           style={{
             padding: '10px 14px',
             borderRadius: 9,
@@ -103,6 +118,7 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
 
       {error && (
         <div
+          role="alert"
           style={{
             padding: '10px 14px',
             borderRadius: 9,
@@ -118,7 +134,7 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
           gap: 16,
         }}
       >
@@ -128,7 +144,9 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
           </label>
           <input id="AcademicInfoForm-field-1"
             value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
+             onChange={(e) => setFullName(e.target.value)}
+             minLength={2}
+             maxLength={120}
             required
           />
         </div>
@@ -139,9 +157,16 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
           </label>
           <input id="AcademicInfoForm-field-2"
             value={studentCode}
-            onChange={(e) => setStudentCode(e.target.value)}
+             onChange={(e) => setStudentCode(e.target.value)}
+             minLength={4}
+             maxLength={30}
             placeholder="VD: 20215340"
           />
+        </div>
+
+        <div>
+          <label htmlFor="AcademicInfoForm-avatar">Ảnh đại diện (URL HTTP/HTTPS)</label>
+          <input id="AcademicInfoForm-avatar" type="url" value={avatarUrl} onChange={e => setAvatarUrl(e.target.value)} placeholder="https://…" />
         </div>
 
         <div>

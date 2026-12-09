@@ -1,5 +1,5 @@
 import { supabase } from '../../../database';
-import { UserRole } from '../../../common/constants/roles.constant';
+import { AuthorViewer } from '../../../common/middlewares/anonymous-context.middleware';
 import { AppError } from '../../../common/utils/response.util';
 import { postEngineService } from '../../feed/services/post-engine.service';
 import { SubjectForumSearchQuery } from '../course-review.types';
@@ -10,7 +10,7 @@ export class SubjectForumSearchService {
    */
   async searchSubjectQuestions(
     query: SubjectForumSearchQuery,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
     const page = Math.max(1, Number(query.page || 1));
     const limit = Math.min(50, Math.max(1, Number(query.limit || 20)));
@@ -97,7 +97,7 @@ export class SubjectForumSearchService {
       postEngineService.formatPostForClient(
         r,
         profileMap.get(r.author_id),
-        viewerRole
+        viewer
       )
     );
 

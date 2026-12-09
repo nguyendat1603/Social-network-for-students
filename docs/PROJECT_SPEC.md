@@ -19,7 +19,7 @@ Các mục sau là **yêu cầu phải hoàn thiện**, không phải tuyên b�
 | M1.5 | Danh tính ẩn danh có kiểm soát, không lộ liên kết với danh tính thật |
 | M1.6 | Vai trò tài khoản và authorization phía server |
 
-Ban đầu dùng `hust.edu.vn`/`sis.hust.edu.vn` theo whitelist chính xác, không bắt SSO. Unverified chỉ đọc public academic content và thao tác own account/verification được contract cho phép.
+Ban đầu dùng `hust.edu.vn`/`sis.hust.edu.vn` theo whitelist chính xác, không bắt SSO. OTP xác minh quyền kiểm soát hộp thư, không xác nhận enrollment. Hồ sơ học thuật là tự khai. Unverified chỉ đọc public academic content và thao tác own account/verification được contract cho phép. Email đăng nhập, MSSV, lớp và liên kết biệt danh chỉ dành cho chủ sở hữu.
 
 ## M2 — Academic Community (Dev 1)
 

@@ -1,4 +1,4 @@
-import { UserRole } from '../../common/constants/roles.constant';
+import { AuthorViewer } from '../../common/middlewares/anonymous-context.middleware';
 import { AppError } from '../../common/utils/response.util';
 import { feedRepository } from './feed.repository';
 import {
@@ -13,7 +13,7 @@ import { postEngineService } from './services/post-engine.service';
 import { voteEngagementService } from './services/vote-engagement.service';
 
 export class FeedService {
-  async listFeed(filter: FeedFilterQuery, viewerRole?: UserRole) {
+  async listFeed(filter: FeedFilterQuery, viewer?: AuthorViewer) {
     const { rows, total, page, limit } =
       await feedRepository.listFeedPosts(filter);
 
@@ -29,7 +29,7 @@ export class FeedService {
       const formatted = postEngineService.formatPostForClient(
         row,
         profilesByUserId.get(row.author_id),
-        viewerRole
+        viewer
       );
       return {
         ...formatted,
@@ -46,7 +46,7 @@ export class FeedService {
   async createPost(
     authorId: string,
     input: CreatePostInput,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
     if (
       input.postType === 'ANNOUNCEMENT' &&
@@ -84,13 +84,13 @@ export class FeedService {
       ...postEngineService.formatPostForClient(
         fullPost || created,
         profiles.get(authorId),
-        viewerRole
+        viewer
       ),
       courseTags,
     };
   }
 
-  async getPostDetail(postId: string, viewerRole?: UserRole) {
+  async getPostDetail(postId: string, viewer?: AuthorViewer) {
     const post = await feedRepository.findPostById(postId);
     if (!post || post.status !== 'PUBLISHED') {
       throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
@@ -99,13 +99,13 @@ export class FeedService {
     const [tagsByPostId, profiles, comments] = await Promise.all([
       feedRepository.getCourseTagsForPostIds([postId]),
       feedRepository.getProfilesForUserIds([post.author_id]),
-      nestedCommentService.getNestedCommentsForPost(postId, viewerRole),
+      nestedCommentService.getNestedCommentsForPost(postId, viewer),
     ]);
 
     const formattedPost = postEngineService.formatPostForClient(
       post,
       profiles.get(post.author_id),
-      viewerRole
+      viewer
     );
 
     return {
@@ -137,13 +137,13 @@ export class FeedService {
     postId: string,
     authorId: string,
     input: CreateCommentInput,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
     return nestedCommentService.createComment(
       postId,
       authorId,
       input,
-      viewerRole
+      viewer
     );
   }
 

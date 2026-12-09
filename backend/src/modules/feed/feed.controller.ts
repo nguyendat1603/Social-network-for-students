@@ -27,7 +27,7 @@ export class FeedController {
           page: req.query.page ? Number(req.query.page) : 1,
           limit: req.query.limit ? Number(req.query.limit) : 20,
         },
-        req.user?.role
+        req.user
       );
       sendSuccess(res, result.items, result.meta);
     } catch (err) {
@@ -45,7 +45,7 @@ export class FeedController {
       const post = await feedService.createPost(
         req.user!.userId,
         input,
-        req.user!.role
+        req.user
       );
       sendSuccess(res, post, null, 201);
     } catch (err) {
@@ -60,7 +60,7 @@ export class FeedController {
   ): Promise<void> {
     try {
       const postId = String(req.params.postId);
-      const detail = await feedService.getPostDetail(postId, req.user?.role);
+      const detail = await feedService.getPostDetail(postId, req.user);
       sendSuccess(res, detail);
     } catch (err) {
       next(err);
@@ -117,7 +117,7 @@ export class FeedController {
         postId,
         req.user!.userId,
         input,
-        req.user!.role
+        req.user
       );
       sendSuccess(res, comment, null, 201);
     } catch (err) {
