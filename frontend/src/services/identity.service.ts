@@ -1,4 +1,5 @@
 import { apiRequest } from './api.client';
+import { clearSession, persistSession, readSession, serializeSessionMutation, sessionOptions } from './session.client';
 import {
   AcademicProfile,
   AuthSessionResponse,
@@ -8,6 +9,16 @@ import {
   RegisterEduResponse,
   UserSkillItem,
 } from '../types/identity.types';
+
+function establishSession(endpoint: string, payload: unknown) {
+  return serializeSessionMutation(async () => {
+    const session = await apiRequest<AuthSessionResponse>(endpoint, {
+      ...sessionOptions(), method: 'POST', body: JSON.stringify(payload),
+    });
+    if (session.accessToken && session.user) persistSession(session);
+    return session;
+  });
+}
 
 export const identityService = {
   getCatalog() {
@@ -23,30 +34,19 @@ export const identityService = {
     });
   },
 
-  verifyOtp(email: string, otpCode: string) {
-    return apiRequest<AuthSessionResponse>('/identity/verify-otp', {
-      method: 'POST',
-      body: JSON.stringify({ email, otpCode }),
-    });
+  verifyOtp(email: string, otpCode: string, password: string) {
+    return establishSession('/identity/verify-otp', { email, otpCode, password });
   },
 
   resendOtp(email: string) {
-    return apiRequest<{
-      email: string;
-      otpExpiresAt: string;
-      otpTtlSeconds: number;
-      devOtpPreview?: string;
-    }>('/identity/resend-otp', {
+    return apiRequest<RegisterEduResponse>('/identity/resend-otp', {
       method: 'POST',
       body: JSON.stringify({ email }),
     });
   },
 
   login(email: string, password: string) {
-    return apiRequest<AuthSessionResponse>('/identity/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
+    return establishSession('/identity/login', { email, password });
   },
 
   schoolSsoLogin(payload: {
@@ -64,9 +64,26 @@ export const identityService = {
   getMyProfile() {
     return apiRequest<AcademicProfile>('/identity/profile/me');
   },
+  getProfile(userId: string) {
+    return apiRequest<AcademicProfile>(`/identity/profile/${encodeURIComponent(userId)}`);
+  },
+  forgotPassword(email: string) {
+    return apiRequest<{ message: string }>('/identity/forgot-password', {
+      method: 'POST', body: JSON.stringify({ email }),
+    });
+  },
+  resetPassword(email: string, otpCode: string, password: string, passwordConfirmation: string) {
+    return serializeSessionMutation(async () => {
+      const response = await apiRequest<{ message: string }>('/identity/reset-password', {
+        method: 'POST', body: JSON.stringify({ email, otpCode, password, passwordConfirmation }),
+      });
+      if (readSession()?.user.email?.toLowerCase() === email.trim().toLowerCase()) clearSession();
+      return response;
+    });
+  },
 
   updateMyProfile(payload: {
-    studentCode?: string;
+    studentCode?: string | null;
     fullName?: string;
     avatarUrl?: string | null;
     facultyId?: string | null;

@@ -7,7 +7,7 @@ import { useDemoStore } from '../../../demo/demo.store';
 
 export const LandingAuthPage: React.FC = () => {
   const navigate = useNavigate();
-  const { setSession, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const enterMock = useDemoStore(state => state.enter);
   const exitMock = useDemoStore(state => state.exit);
   const [email, setEmail] = useState('');
@@ -16,6 +16,7 @@ export const LandingAuthPage: React.FC = () => {
   const [error, setError] = useState('');
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError('');
     if (email.trim() === 'gakusei') {
       if (!enterMock(email, password)) {
@@ -25,15 +26,14 @@ export const LandingAuthPage: React.FC = () => {
       navigate(APP_ROUTES.CAMPUS_FEED);
       return;
     }
-    if (!/@(sis\.)?hust\.edu\.vn$/i.test(email.trim())) {
-      setError('Vui lòng dùng email @sis.hust.edu.vn hoặc @hust.edu.vn.');
+    if (!/^[^@\s]+@[^@\s]+$/.test(email.trim())) {
+      setError('Vui lòng nhập địa chỉ email đã đăng ký.');
       return;
     }
     setLoading(true);
     try {
       exitMock();
-      const session = await identityService.login(email.trim(), password);
-      setSession(session.user, session.accessToken, session.refreshToken);
+      await identityService.login(email.trim(), password);
       navigate(APP_ROUTES.CAMPUS_FEED);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể đăng nhập. Vui lòng thử lại.');
@@ -53,11 +53,13 @@ export const LandingAuthPage: React.FC = () => {
       <p>Dùng email trường hoặc tài khoản mock để tiếp tục.</p>
       <p id="mock-login-note">Tài khoản mock để xem thử: <strong>gakusei</strong> · Mật khẩu: <strong>4444</strong>. Chỉ xem dữ liệu mẫu, không thay đổi dữ liệu thật.</p>
       {error && <p role="alert" className="campus-error">{error}</p>}
+      <p>Chưa xác minh email? <Link to="/verify-otp">Tiếp tục xác minh</Link></p>
       <form onSubmit={submit} aria-busy={loading}>
         <label htmlFor="login-email">Email trường hoặc tên tài khoản</label>
         <input id="login-email" type="text" autoComplete="username" aria-describedby="mock-login-note" placeholder="gakusei hoặc email trường" required value={email} onChange={e => setEmail(e.target.value)} />
         <label htmlFor="login-password">Mật khẩu</label>
         <input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
+        <p><Link to="/forgot-password">Quên mật khẩu?</Link></p>
         <button type="submit" disabled={loading}>{loading ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
       </form>
       {isAuthenticated && <Link to={APP_ROUTES.CAMPUS_FEED}>Tiếp tục với tài khoản hiện tại →</Link>}

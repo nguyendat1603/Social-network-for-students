@@ -1,316 +1,155 @@
-import { envConfig } from '../../config/env.config';
-import { UserRole } from '../../common/constants/roles.constant';
-import { hashPassword, verifyPassword } from '../../common/utils/hash.util';
-import {
-  JwtUserPayload,
-  signAccessToken,
-  signRefreshToken,
-  verifyRefreshToken,
-} from '../../common/utils/jwt.util';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { assertMailConfigured, sendIdentityOtp } from '../../config/mail.config';
+import { hashPasswordAsync, sha256Hash, verifyPasswordAsync } from '../../common/utils/hash.util';
+import { assertAccessTokenConfigured, signAccessToken, uuidPattern } from '../../common/utils/jwt.util';
+import { generateOtp, identityDigest, otpDigest, OtpPurpose } from '../../common/utils/otp.util';
 import { AppError } from '../../common/utils/response.util';
-import { identityRepository } from './identity.repository';
-import {
-  LoginInput,
-  RegisterEduInput,
-  SchoolSsoInput,
-  UpdateAcademicProfileInput,
-  VerifyOtpInput,
-} from './identity.types';
-import {
-  assertValidEduEmail,
-  extractStudentCodeFromEmail,
-} from './identity.validation';
-import { eduOtpStrategy } from './strategies/edu-otp.strategy';
-import { schoolSsoOAuth2Strategy } from './strategies/school-sso-oauth2.strategy';
-import { academicProfileService } from './services/academic-profile.service';
-import { anonymousHandleService } from './services/anonymous-handle.service';
+import { identityRepository, identityRpc } from './identity.repository';
+import { assertValidEduEmail, loginSchema, registerEduSchema, resetPasswordSchema, verifyOtpSchema } from './identity.validation';
+import { academicProfileService, restrictedAccount } from './services/academic-profile.service';
+import { generateAnonymousHandle } from './services/anonymous-handle.service';
 
-export class IdentityService {
-  /**
-   * 1. Registers a new student with a university (.edu) email and issues a 6-digit OTP.
-   */
-  async registerWithEduEmail(input: RegisterEduInput) {
-    assertValidEduEmail(input.email);
+const otpTtlSeconds = 300;
+const sessionSeconds = 30 * 24 * 60 * 60;
+const otpRequestMessage = 'Nếu yêu cầu hợp lệ và gửi được, mã sẽ đến email của bạn. Hãy kiểm tra thư rác và thử gửi lại sau một phút nếu chưa nhận được.';
+const invalidOtp = () => new AppError('Mã hoặc mật khẩu xác minh không hợp lệ, mã đã hết hạn hoặc quá số lần thử. Hãy yêu cầu mã mới.', 400, 'INVALID_OTP');
+const invalidCredentials = () => new AppError('Email hoặc mật khẩu không chính xác.', 401, 'INVALID_CREDENTIALS');
+const invalidSession = () => new AppError('Phiên đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.', 401, 'SESSION_REVOKED');
+let mailInFlight = 0;
 
-    const existingUser = await identityRepository.findUserByEmail(input.email);
-    if (existingUser && existingUser.is_verified_student) {
-      throw new AppError(
-        `Email sinh viên "${input.email}" đã được đăng ký và xác thực trước đó.`,
-        409,
-        'EDU_EMAIL_ALREADY_REGISTERED'
-      );
-    }
-
-    const inferredStudentCode =
-      input.studentCode?.trim() || extractStudentCodeFromEmail(input.email);
-
-    if (inferredStudentCode) {
-      const existingMssv =
-        await identityRepository.findProfileByStudentCode(inferredStudentCode);
-      if (existingMssv && (!existingUser || existingMssv.user_id !== existingUser.id)) {
-        throw new AppError(
-          `Mã số sinh viên "${inferredStudentCode}" đã tồn tại trên hệ thống.`,
-          409,
-          'DUPLICATE_STUDENT_CODE'
-        );
-      }
-    }
-
-    const passwordHash = hashPassword(input.password);
-    let user = existingUser;
-
-    if (!user) {
-      user = await identityRepository.createUser({
-        email: input.email,
-        passwordHash,
-        role: UserRole.UNVERIFIED_USER,
-        isVerifiedStudent: false,
-      });
-
-      const generatedAnonymousHandle =
-        await anonymousHandleService.generateUniqueAnonymousHandle();
-
-      await identityRepository.createAcademicProfile({
-        userId: user.id,
-        fullName: input.fullName,
-        anonymousHandle: generatedAnonymousHandle,
-        studentCode: inferredStudentCode,
-        facultyId: input.facultyId ?? null,
-        cohort: input.cohort ?? null,
-        major: input.major ?? null,
-        className: input.className ?? null,
-      });
-    }
-
-    const otpResult = await eduOtpStrategy.issueOtpForUser(
-      user.id,
-      input.email
-    );
-
-    return {
-      userId: user.id,
-      email: user.email,
-      inferredStudentCode,
-      isVerifiedStudent: false,
-      otpExpiresAt: otpResult.expiresAt,
-      otpTtlSeconds: otpResult.ttlSeconds,
-      // In development/demo mode, return otpPreview so the user can test immediately without an SMTP server
-      ...(envConfig.nodeEnv !== 'production'
-        ? { devOtpPreview: otpResult.otpCode }
-        : {}),
-    };
-  }
-
-  /**
-   * 2. Verifies the 6-digit OTP and activates the "Verified Student" badge.
-   */
-  async verifyEduOtp(input: VerifyOtpInput) {
-    assertValidEduEmail(input.email);
-
-    const user = await identityRepository.findUserByEmail(input.email);
-    if (!user) {
-      throw new AppError(
-        'Không tìm thấy tài khoản ứng với email này.',
-        404,
-        'USER_NOT_FOUND'
-      );
-    }
-
-    await eduOtpStrategy.verifyUserOtp(user.id, input.email, input.otpCode);
-
-    const verifiedUser = await identityRepository.markUserVerifiedStudent(
-      user.id
-    );
-    const profile = await identityRepository.findProfileByUserId(user.id);
-
-    const jwtPayload: JwtUserPayload = {
-      userId: verifiedUser.id,
-      email: verifiedUser.email,
-      role: verifiedUser.role,
-      isVerifiedStudent: verifiedUser.is_verified_student,
-      anonymousHandle: profile?.anonymous_handle,
-    };
-
-    const accessToken = signAccessToken(jwtPayload);
-    const refreshToken = signRefreshToken(jwtPayload);
-    const fullProfile = await academicProfileService.getAcademicProfile(
-      verifiedUser.id,
-      verifiedUser.id
-    );
-
-    return {
-      accessToken,
-      refreshToken,
-      user: fullProfile,
-    };
-  }
-
-  /**
-   * 3. Resends a new 6-digit OTP (respecting the 60s cooldown).
-   */
-  async resendEduOtp(email: string) {
-    assertValidEduEmail(email);
-
-    const user = await identityRepository.findUserByEmail(email);
-    if (!user) {
-      throw new AppError(
-        'Không tìm thấy tài khoản với email này.',
-        404,
-        'USER_NOT_FOUND'
-      );
-    }
-
-    if (user.is_verified_student) {
-      throw new AppError(
-        'Tài khoản này đã được xác thực Verified Student.',
-        400,
-        'ALREADY_VERIFIED_STUDENT'
-      );
-    }
-
-    const otpResult = await eduOtpStrategy.issueOtpForUser(user.id, email);
-    return {
-      email: user.email,
-      otpExpiresAt: otpResult.expiresAt,
-      otpTtlSeconds: otpResult.ttlSeconds,
-      ...(envConfig.nodeEnv !== 'production'
-        ? { devOtpPreview: otpResult.otpCode }
-        : {}),
-    };
-  }
-
-  /**
-   * 4. Logs in with email & password.
-   */
-  async login(input: LoginInput) {
-    const user = await identityRepository.findUserByEmail(input.email);
-    if (!user || !user.password_hash) {
-      throw new AppError(
-        'Email hoặc mật khẩu không chính xác.',
-        401,
-        'INVALID_CREDENTIALS'
-      );
-    }
-
-    const isPasswordValid = verifyPassword(input.password, user.password_hash);
-    if (!isPasswordValid) {
-      throw new AppError(
-        'Email hoặc mật khẩu không chính xác.',
-        401,
-        'INVALID_CREDENTIALS'
-      );
-    }
-
-    await identityRepository.updateLastLogin(user.id);
-    const profile = await identityRepository.findProfileByUserId(user.id);
-
-    const jwtPayload: JwtUserPayload = {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-      isVerifiedStudent: user.is_verified_student,
-      anonymousHandle: profile?.anonymous_handle,
-    };
-
-    const accessToken = signAccessToken(jwtPayload);
-    const refreshToken = signRefreshToken(jwtPayload);
-    const fullProfile = await academicProfileService.getAcademicProfile(
-      user.id,
-      user.id
-    );
-
-    return {
-      accessToken,
-      refreshToken,
-      user: fullProfile,
-    };
-  }
-
-  /**
-   * 5. School SSO OAuth2 Login / Registration.
-   */
-  async loginWithSchoolSso(input: SchoolSsoInput) {
-    const { user, anonymousHandle, isNewAccount } =
-      await schoolSsoOAuth2Strategy.authenticateWithSchoolSso(input);
-
-    const jwtPayload: JwtUserPayload = {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-      isVerifiedStudent: user.is_verified_student,
-      anonymousHandle,
-    };
-
-    const accessToken = signAccessToken(jwtPayload);
-    const refreshToken = signRefreshToken(jwtPayload);
-    const fullProfile = await academicProfileService.getAcademicProfile(
-      user.id,
-      user.id
-    );
-
-    return {
-      accessToken,
-      refreshToken,
-      isNewAccount,
-      user: fullProfile,
-    };
-  }
-
-  /**
-   * 6. Refresh JWT tokens.
-   */
-  async refreshTokens(refreshToken: string) {
-    const decoded = verifyRefreshToken(refreshToken);
-    const user = await identityRepository.findUserById(decoded.userId);
-    if (!user) {
-      throw new AppError('Tài khoản không tồn tại.', 401, 'USER_NOT_FOUND');
-    }
-    const profile = await identityRepository.findProfileByUserId(user.id);
-
-    const payload: JwtUserPayload = {
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-      isVerifiedStudent: user.is_verified_student,
-      anonymousHandle: profile?.anonymous_handle,
-    };
-
-    return {
-      accessToken: signAccessToken(payload),
-      refreshToken: signRefreshToken(payload),
-    };
-  }
-
-  /**
-   * 7. Academic Profile & Anonymous Handle Delegation.
-   */
-  async getProfile(targetUserId: string, viewerUserId?: string) {
-    return academicProfileService.getAcademicProfile(
-      targetUserId,
-      viewerUserId
-    );
-  }
-
-  async updateProfile(userId: string, input: UpdateAcademicProfileInput) {
-    return academicProfileService.updateAcademicProfile(userId, input);
-  }
-
-  async updateAnonymousHandle(
-    userId: string,
-    anonymousHandle: string,
-    anonymousAvatar?: string | null
-  ) {
-    await anonymousHandleService.updateAnonymousHandle(
-      userId,
-      anonymousHandle,
-      anonymousAvatar
-    );
-    return academicProfileService.getAcademicProfile(userId, userId);
-  }
-
-  async getAcademicCatalog() {
-    return identityRepository.listFacultiesAndCourses();
-  }
+async function takeLimit(bucket: string, value: string, seconds: number, max: number) {
+  const accepted = await identityRpc<boolean>('m1_take_limit', {
+    p_key: identityDigest('rate', bucket, value), p_seconds: seconds, p_max: max,
+  });
+  if (!accepted) throw new AppError('Bạn thao tác quá nhanh. Vui lòng thử lại sau.', 429, 'IDENTITY_RATE_LIMIT');
 }
 
-export const identityService = new IdentityService();
+async function getCredentials(email: string) {
+  return identityRpc<{ id: string; passwordHash: string | null } | null>('m1_credentials', { p_email: email });
+}
+
+function refreshCredential(sid = randomUUID() as string) {
+  const token = `${sid}.${randomBytes(32).toString('base64url')}`;
+  return { sid, token, hash: sha256Hash(token) };
+}
+
+function parseRefresh(token?: string) {
+  if (!token || token.length !== 80) return null;
+  const [sid, raw] = token.split('.');
+  return uuidPattern.test(sid) && /^[\w-]{43}$/.test(raw || '') ? { sid, hash: sha256Hash(token) } : null;
+}
+
+async function issueOtp(email: string, ip: string, purpose: OtpPurpose, registration?: z.infer<typeof registerEduSchema>) {
+  if (purpose === 'VERIFY') assertValidEduEmail(email);
+  assertMailConfigured();
+  await takeLimit('send-ip', ip, 3600, 30);
+  // Charge absent, ineligible and existing accounts identically before consulting the user table.
+  await takeLimit(`${purpose}-cooldown`, email, 60, 1);
+  await takeLimit(`${purpose}-send`, email, 3600, 5);
+  if (mailInFlight >= 24) throw new AppError('Dịch vụ gửi email đang bận. Vui lòng thử lại sau.', 503, 'MAIL_UNAVAILABLE');
+  mailInFlight++;
+  let queued = false;
+  try {
+    const code = generateOtp();
+    const id = await identityRpc<string | null>('m1_issue_otp', {
+      p_email: email, p_purpose: purpose, p_digest: otpDigest(purpose, email, code),
+      p_other_digest: otpDigest(purpose === 'VERIFY' ? 'RESET' : 'VERIFY', email, code),
+      p_name: registration?.fullName ?? null,
+      p_password_hash: registration ? await hashPasswordAsync(registration.password) : null,
+      p_handle: registration ? generateAnonymousHandle() : null,
+    });
+    if (id) {
+      queued = true;
+      // A recipient rejection must not reveal whether an account exists. No code/address/provider error is logged.
+      void sendIdentityOtp(email, purpose, code).catch(async () => {
+        console.warn('[identity] OTP email delivery failed');
+        await identityRepository.invalidateFailedDelivery(id).catch(() => {
+          console.warn('[identity] Failed to invalidate undelivered OTP');
+        });
+      }).finally(() => { mailInFlight--; });
+    }
+  } finally {
+    if (!queued) mailInFlight--;
+  }
+  return { email, otpTtlSeconds, otpExpiresAt: new Date(Date.now() + otpTtlSeconds * 1000).toISOString(), message: otpRequestMessage };
+}
+
+async function authenticatedResponse(userId: string, refresh: ReturnType<typeof refreshCredential>, expiresAt: string | number) {
+  const user = await academicProfileService.getAcademicProfile(userId, userId);
+  return { data: { user, accessToken: signAccessToken(userId, refresh.sid) }, cookie: refresh.token, expiresAt };
+}
+
+export const identityService = {
+  registerWithEduEmail(input: z.infer<typeof registerEduSchema>, ip: string) {
+    return issueOtp(input.email, ip, 'VERIFY', input);
+  },
+  resendEduOtp(email: string, ip: string) { return issueOtp(email, ip, 'VERIFY'); },
+  async forgotPassword(email: string, ip: string) {
+    const { message } = await issueOtp(email, ip, 'RESET');
+    return { message };
+  },
+
+  async verifyEduOtp(input: z.infer<typeof verifyOtpSchema>, ip: string) {
+    assertValidEduEmail(input.email);
+    assertAccessTokenConfigured();
+    await takeLimit('verify-ip', ip, 300, 50);
+    const current = await getCredentials(input.email);
+    const valid = await verifyPasswordAsync(input.password, current?.passwordHash ?? null);
+    const refresh = refreshCredential();
+    const userId = await identityRpc<string | null>('m1_consume_otp', {
+      p_email: input.email, p_purpose: 'VERIFY', p_digest: otpDigest('VERIFY', input.email, input.otpCode),
+      p_expected_hash: valid ? current!.passwordHash : null,
+      p_new_hash: null, p_sid: refresh.sid, p_refresh_hash: refresh.hash,
+    });
+    if (!userId) throw invalidOtp();
+    return authenticatedResponse(userId, refresh, Date.now() + sessionSeconds * 1000);
+  },
+
+  async resetPassword(input: z.infer<typeof resetPasswordSchema>, ip: string) {
+    await takeLimit('reset-ip', ip, 300, 50);
+    const userId = await identityRpc<string | null>('m1_consume_otp', {
+      p_email: input.email, p_purpose: 'RESET', p_digest: otpDigest('RESET', input.email, input.otpCode),
+      p_new_hash: await hashPasswordAsync(input.password), p_expected_hash: null, p_sid: null, p_refresh_hash: null,
+    });
+    if (!userId) throw new AppError('Mã đặt lại không hợp lệ, đã hết hạn hoặc quá số lần thử.', 400, 'INVALID_OTP');
+    return { message: 'Đã đổi mật khẩu và đăng xuất các phiên cũ. Hãy đăng nhập lại.' };
+  },
+
+  async login(input: z.infer<typeof loginSchema>, ip: string) {
+    assertAccessTokenConfigured();
+    await takeLimit('login-ip', ip, 300, 60);
+    await takeLimit('login-account', input.email, 300, 12);
+    const current = await getCredentials(input.email);
+    if (!await verifyPasswordAsync(input.password, current?.passwordHash ?? null) || !current) throw invalidCredentials();
+    const refresh = refreshCredential();
+    const result = await identityRpc<string>('m1_start_session', {
+      p_user: current.id, p_expected_hash: current.passwordHash, p_sid: refresh.sid, p_refresh_hash: refresh.hash,
+    });
+    if (result === 'restricted') throw restrictedAccount();
+    if (result !== 'ok') throw invalidCredentials();
+    return authenticatedResponse(current.id, refresh, Date.now() + sessionSeconds * 1000);
+  },
+
+  async refresh(token?: string) {
+    assertAccessTokenConfigured();
+    const old = parseRefresh(token);
+    if (!old) throw invalidSession();
+    const replacement = refreshCredential(old.sid);
+    const result = await identityRpc<{ result: string; userId: string; expiresAt: string; profile: Record<string, unknown> }>('m1_rotate_session', {
+      p_sid: old.sid, p_old: old.hash, p_new: replacement.hash,
+    });
+    if (result.result === 'restricted') throw restrictedAccount();
+    if (result.result !== 'ok') throw invalidSession();
+    return { data: { user: result.profile, accessToken: signAccessToken(result.userId, replacement.sid) },
+      cookie: replacement.token, expiresAt: result.expiresAt };
+  },
+
+  async logout(token?: string, actor?: { sessionId: string; userId: string }) {
+    const cookie = parseRefresh(token);
+    if (cookie && cookie.sid !== actor?.sessionId) {
+      await identityRpc<void>('m1_end_session', { p_sid: cookie.sid, p_hash: cookie.hash, p_actor: null });
+    }
+    if (actor) await identityRpc<void>('m1_end_session', { p_sid: actor.sessionId, p_hash: null, p_actor: actor.userId });
+  },
+};

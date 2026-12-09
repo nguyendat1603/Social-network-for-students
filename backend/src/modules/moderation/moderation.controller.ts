@@ -99,6 +99,13 @@ export class ModerationController {
       }
 
       const dto = validateExecuteModerationAction(req.body);
+      if (dto.actionTaken === 'PERMANENT_BAN' && userRole !== 'ADMIN') {
+        throw new AppError('Chỉ quản trị viên có quyền khóa tài khoản vĩnh viễn.', 403, 'FORBIDDEN_ROLE');
+      }
+      if (dto.targetUserId && (dto.targetUserId === moderatorId ||
+          !['WARN', 'TEMPORARY_BAN', 'PERMANENT_BAN'].includes(dto.actionTaken))) {
+        throw new AppError('Không thể áp dụng chế tài tài khoản này.', 403, 'INVALID_SANCTION_TARGET');
+      }
       const data = await moderationService.executeDirectAction(moderatorId, dto);
       sendSuccess(res, data, null, 201);
     } catch (error) {

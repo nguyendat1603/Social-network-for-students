@@ -49,7 +49,7 @@ if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 if (!(Test-Path frontend/.env)) { Copy-Item frontend/.env.example frontend/.env }
 ```
 
-Backend cần `SUPABASE_URL`, server-only key và JWT secrets mạnh, `NODE_ENV`, `CORS_ORIGIN`, HUST domain policy. FE dùng `VITE_API_BASE_URL`; mọi `VITE_*` là công khai, **không chứa service-role/JWT secrets**.
+Backend cần `SUPABASE_URL`, server-only key, `JWT_ACCESS_SECRET`, `IDENTITY_OTP_PEPPER`, `NODE_ENV`, `CORS_ORIGIN` và cấu hình SMTP để gửi OTP. HUST allowlist cố định `hust.edu.vn`/`sis.hust.edu.vn`. FE dùng `VITE_API_BASE_URL`; mọi `VITE_*` là công khai, **không chứa service-role/JWT secrets**. Đọc [thiết lập và migration M1](docs/M1_IDENTITY_SETUP.md) trước khi thử đăng ký/đăng nhập thật.
 
 Chỉ kết nối DB development/staging đã được owner định danh. Không chạy seed, migration hay SQL lên project không rõ. SQL cũ không phải migration nâng cấp tự động; DB cloud/RLS chưa được xác minh. Các lệnh `seed:*` còn trong package để tham khảo, **không là bước setup mặc định**.
 
@@ -78,7 +78,7 @@ npm run test:baseline
 git diff --check
 ```
 
-`test:baseline` gồm 22 test FE, regression API Marketplace với DB mock, demo/navigation. Browser fixture dùng Chrome/Node 22, không gửi request tới DB; hướng dẫn trong [checklist](docs/ACCEPTANCE_CHECKLIST.md).
+`test:baseline` gồm test FE, regression API Marketplace/identity không dùng DB, và demo/navigation. Browser fixture dùng Chrome/Node 22, không gửi request tới DB; hướng dẫn trong [checklist](docs/ACCEPTANCE_CHECKLIST.md). Suite PostgreSQL M1 là opt-in riêng.
 
 ## Làm việc nhóm
 

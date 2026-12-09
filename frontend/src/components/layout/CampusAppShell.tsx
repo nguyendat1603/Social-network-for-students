@@ -32,6 +32,19 @@ export const CampusAppShell: React.FC<{ children: React.ReactNode; onAsk?: () =>
   const code = courseCode || params.get('code') || params.get('courseCode') || (reviewCode !== 'forum' && reviewCode ? decodeURIComponent(reviewCode) : null);
   const current = location.pathname.startsWith('/admin') ? 'Kiểm duyệt nội dung' : location.pathname.startsWith('/resources/') ? 'Chi tiết tài liệu' : location.pathname.startsWith('/study-groups/') ? 'Không gian nhóm học' : location.pathname.startsWith('/feed/posts/') ? 'Chi tiết bài viết' : reviewCode && reviewCode !== 'forum' ? `Đánh giá ${code}` : location.pathname === APP_ROUTES.SUBJECT_QA_FORUM ? 'Hỏi đáp học phần' : location.pathname === APP_ROUTES.COURSE_FEED ? 'Thảo luận học phần' : location.pathname === APP_ROUTES.COURSE_REVIEWS ? 'Đánh giá học phần' : location.pathname === APP_ROUTES.ACADEMIC_PROFILE ? 'Hồ sơ học thuật' : destination?.label || 'Campus Social';
   const [query, setQuery] = useState('');
+  const [logoutError, setLogoutError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
+  const handleLogout = async () => {
+    setLogoutError('');
+    setLoggingOut(true);
+    try {
+      if (demo) useDemoStore.getState().exit();
+      else await logout();
+      navigate(APP_ROUTES.LOGIN);
+    } catch {
+      setLogoutError('Chưa thể kết thúc phiên trên máy chủ. Vui lòng thử đăng xuất lại.');
+    } finally { setLoggingOut(false); }
+  };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readNavigationPreferences().collapsed);
   const [closedGroups, setClosedGroups] = useState<string[]>(() => readNavigationPreferences().closedGroups);
 
@@ -133,7 +146,10 @@ export const CampusAppShell: React.FC<{ children: React.ReactNode; onAsk?: () =>
             <div className={styles.accountPanel}>
               <strong>{user?.fullName || (demo ? 'gakusei' : 'Sinh viên')}</strong>
               <AnonymousSwitch />
-              <button type="button" onClick={() => { useDemoStore.getState().exit(); logout(); navigate(APP_ROUTES.LOGIN); }}>Đăng xuất</button>
+              {(demo || user) ?
+                <button type="button" disabled={loggingOut} onClick={() => void handleLogout()}>Đăng xuất</button> :
+                <Link to={APP_ROUTES.LOGIN}>Đăng nhập</Link>}
+              {logoutError && <p role="alert">{logoutError}</p>}
             </div>
           </details>
         </div>
@@ -141,6 +157,9 @@ export const CampusAppShell: React.FC<{ children: React.ReactNode; onAsk?: () =>
       <div className={styles.contentLayout}>
         <main id="campus-main" className={styles.main} tabIndex={-1}>
           {!isHome && <CampusBreadcrumbs current={current} isHome={isHome} courseCode={code || undefined} />}
+          {user && !user.isVerifiedStudent && <p role="note">
+            Bạn đang ở chế độ chỉ xem nội dung học thuật. <Link to={APP_ROUTES.VERIFY_OTP} state={{ email: user.email }}>Xác minh email HUST</Link> để tham gia.
+          </p>}
           {code && !isHome && <section className={styles.courseContext} aria-label={`Học phần ${code}`}>
             <div className={styles.courseContextHeading}><strong>Học phần · {code}</strong><Link to={APP_ROUTES.COURSES}>Đổi học phần</Link></div>
             <nav data-campus-course-tabs className={styles.courseTabs} aria-label={`Nội dung học phần ${code}`}>

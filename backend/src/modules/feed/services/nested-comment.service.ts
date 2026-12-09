@@ -1,7 +1,6 @@
 import { supabase } from '../../../database';
 import { KARMA_RULES } from '../../../common/constants/karma-rules.constant';
-import { UserRole } from '../../../common/constants/roles.constant';
-import { sanitizeAnonymousAuthor } from '../../../common/middlewares/anonymous-context.middleware';
+import { AuthorViewer, sanitizeAnonymousAuthor } from '../../../common/middlewares/anonymous-context.middleware';
 import { AppError } from '../../../common/utils/response.util';
 import { academicKarmaService } from '../../moderation/services/academic-karma.service';
 import { realtimeNotificationService } from '../../communication/services/realtime-notification.service';
@@ -16,7 +15,7 @@ export class NestedCommentService {
     postId: string,
     authorId: string,
     input: CreateCommentInput,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
     const { data: post } = await supabase
       .from('posts')
@@ -91,29 +90,13 @@ export class NestedCommentService {
       .eq('user_id', authorId)
       .maybeSingle();
 
-    return sanitizeAnonymousAuthor(
-      {
-        ...comment,
-        author: profile
-          ? {
-              id: profile.user_id,
-              full_name: profile.full_name,
-              student_code: profile.student_code,
-              avatar_url: profile.avatar_url,
-              anonymous_handle: profile.anonymous_handle,
-              anonymous_avatar: profile.anonymous_avatar,
-            }
-          : { anonymous_handle: 'SinhVienAnDanh' },
-      },
-      viewerRole,
-      false
-    );
+    return sanitizeAnonymousAuthor(comment, profile, viewer);
   }
 
   /**
    * Builds a nested comment tree for a post with Controlled Anonymity applied.
    */
-  async getNestedCommentsForPost(postId: string, viewerRole?: UserRole) {
+  async getNestedCommentsForPost(postId: string, viewer?: AuthorViewer) {
     const { data: comments, error } = await supabase
       .from('comments')
       .select('*')
@@ -145,24 +128,7 @@ export class NestedCommentService {
 
     for (const c of rows) {
       const profile = profileMap.get(c.author_id);
-      const sanitized = sanitizeAnonymousAuthor(
-        {
-          ...c,
-          author: profile
-            ? {
-                id: profile.user_id,
-                full_name: profile.full_name,
-                student_code: profile.student_code,
-                avatar_url: profile.avatar_url,
-                anonymous_handle: profile.anonymous_handle,
-                anonymous_avatar: profile.anonymous_avatar,
-              }
-            : { anonymous_handle: 'SinhVienAnDanh' },
-          replies: [],
-        },
-        viewerRole,
-        false
-      );
+      const sanitized = sanitizeAnonymousAuthor({ ...c, replies: [] }, profile, viewer);
       nodeMap.set(c.id, sanitized);
     }
 
@@ -188,7 +154,7 @@ export class NestedCommentService {
   ) {
     const { data: post } = await supabase
       .from('posts')
-      .select('id, author_id, post_type, accepted_comment_id')
+      .select('id, author_id, is_anonymous, post_type, accepted_comment_id')
       .eq('id', postId)
       .maybeSingle();
 
@@ -254,7 +220,7 @@ export class NestedCommentService {
     if (comment.author_id !== requesterUserId) {
       await realtimeNotificationService.dispatchNotification({
         recipientId: comment.author_id,
-        actorId: requesterUserId,
+        actorId: post.is_anonymous ? null : requesterUserId,
         type: 'ANSWER_ACCEPTED',
         title: 'Câu trả lời của bạn được chọn là Accepted Answer! (+15 Karma)',
         body: 'Cảm ơn đóng góp học thuật xuất sắc của bạn cho cộng đồng sinh viên.',

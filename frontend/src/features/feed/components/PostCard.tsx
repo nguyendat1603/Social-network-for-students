@@ -21,10 +21,9 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
     ? `@${post.author?.anonymous_handle || 'SinhVienAnDanh'}`
     : post.author?.full_name || 'Sinh viên Bách Khoa';
 
-  const authorStudentCode =
-    !post.is_anonymous && post.author?.student_code
-      ? post.author.student_code
-      : null;
+  const authorLabel = !post.is_anonymous && post.author?.id
+    ? <Link to={`/profile/${encodeURIComponent(post.author.id)}`}>{authorName}</Link>
+    : authorName;
 
   const initials = post.is_anonymous
     ? 'ẨN'
@@ -63,7 +62,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
       <header className={styles.authorRow}>
         <span className={`${styles.avatar} ${post.is_anonymous ? styles.anonymous : ''}`} aria-hidden="true">{initials}</span>
         <div className={styles.authorInfo}>
-          <strong>{authorName}</strong>
+          <strong>{authorLabel}</strong>
           <time dateTime={post.created_at}>{formattedTime}</time>
         </div>
         <span className={styles.type}>{post.post_type === 'QUESTION' ? 'Hỏi đáp' : post.post_type === 'ANNOUNCEMENT' ? 'Thông báo' : 'Chia sẻ'}</span>
@@ -147,20 +146,8 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
                 color: 'var(--color-ink)',
               }}
             >
-              {authorName}
+              {authorLabel}
             </span>
-
-            {authorStudentCode && (
-              <span
-                style={{
-                  fontSize: 12.5,
-                  color: 'var(--color-stone)',
-                  fontFamily: 'var(--font-jetbrains-mono)',
-                }}
-              >
-                ({authorStudentCode})
-              </span>
-            )}
 
             <span style={{ fontSize: 13, color: 'var(--color-stone)' }}>
               · {formattedTime}

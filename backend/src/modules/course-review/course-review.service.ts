@@ -1,6 +1,5 @@
 import { supabase } from '../../database';
-import { UserRole } from '../../common/constants/roles.constant';
-import { sanitizeAnonymousAuthor } from '../../common/middlewares/anonymous-context.middleware';
+import { AuthorViewer, sanitizeAnonymousAuthor } from '../../common/middlewares/anonymous-context.middleware';
 import { courseReviewRepository } from './course-review.repository';
 import {
   CreateCourseReviewInput,
@@ -19,7 +18,7 @@ export class CourseReviewService {
     return { courses, lecturers };
   }
 
-  async getCourseReviewDetail(courseCode: string, viewerRole?: UserRole) {
+  async getCourseReviewDetail(courseCode: string, viewer?: AuthorViewer) {
     const { course, aggregate, reviews, lecturers } =
       await courseReviewRepository.findCourseReviewsByCode(courseCode);
 
@@ -38,23 +37,7 @@ export class CourseReviewService {
 
     const sanitizedReviews = reviews.map((rev) => {
       const profile = profileMap.get(rev.author_id);
-      return sanitizeAnonymousAuthor(
-        {
-          ...rev,
-          author: profile
-            ? {
-                id: profile.user_id,
-                full_name: profile.full_name,
-                student_code: profile.student_code,
-                avatar_url: profile.avatar_url,
-                anonymous_handle: profile.anonymous_handle,
-                anonymous_avatar: profile.anonymous_avatar,
-              }
-            : { anonymous_handle: 'SinhVienAnDanh' },
-        },
-        viewerRole,
-        false
-      );
+      return sanitizeAnonymousAuthor(rev, profile, viewer);
     });
 
     return {
@@ -68,16 +51,16 @@ export class CourseReviewService {
   async createReview(
     authorId: string,
     input: CreateCourseReviewInput,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
-    return lecturerReviewService.createReview(authorId, input, viewerRole);
+    return lecturerReviewService.createReview(authorId, input, viewer);
   }
 
   async searchSubjectForum(
     query: SubjectForumSearchQuery,
-    viewerRole?: UserRole
+    viewer?: AuthorViewer
   ) {
-    return subjectForumSearchService.searchSubjectQuestions(query, viewerRole);
+    return subjectForumSearchService.searchSubjectQuestions(query, viewer);
   }
 }
 

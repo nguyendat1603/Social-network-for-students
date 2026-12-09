@@ -39,9 +39,10 @@ export interface AcademicProfile {
   email?: string;
   role: UserRole;
   isVerifiedStudent: boolean;
-  verifiedAt: string | null;
+  verifiedAt?: string | null;
+  accountStatus?: 'ACTIVE' | 'WARNED' | 'SUSPENDED' | 'BANNED';
   karmaPoints: number;
-  studentCode: string | null;
+  studentCode?: string | null;
   fullName: string;
   avatarUrl: string | null;
   facultyId: string | null;
@@ -52,40 +53,31 @@ export interface AcademicProfile {
   } | null;
   major: string | null;
   cohort: string | null;
-  className: string | null;
+  className?: string | null;
   careerGoal: string | null;
   bio: string | null;
   anonymousHandle?: string;
   anonymousAvatar?: string | null;
   anonymousLastChangedAt?: string | null;
   skills: UserSkillItem[];
-  updatedAt: string;
+  updatedAt?: string;
 }
 
 export interface RegisterEduPayload {
   email: string;
   password: string;
+  passwordConfirmation: string;
   fullName: string;
-  studentCode?: string;
-  facultyId?: string;
-  cohort?: string;
-  major?: string;
-  className?: string;
 }
 
 export interface RegisterEduResponse {
-  userId: string;
   email: string;
-  inferredStudentCode: string | null;
-  isVerifiedStudent: boolean;
   otpExpiresAt: string;
   otpTtlSeconds: number;
-  devOtpPreview?: string;
+  message: string;
 }
 
 export interface AuthSessionResponse {
   accessToken: string;
-  refreshToken: string;
-  isNewAccount?: boolean;
   user: AcademicProfile;
 }

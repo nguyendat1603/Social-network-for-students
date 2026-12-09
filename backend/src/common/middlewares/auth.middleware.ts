@@ -1,45 +1,32 @@
-import { Request, Response, NextFunction } from 'express';
+import { RequestHandler } from 'express';
 import { JwtUserPayload, verifyAccessToken } from '../utils/jwt.util';
 import { AppError } from '../utils/response.util';
+import { identityRpc } from '../../modules/identity/identity.repository';
+import { restrictedAccount } from '../../modules/identity/services/academic-profile.service';
+import { UserStatus } from '../constants/roles.constant';
 
 declare global {
   namespace Express {
-    interface Request {
-      user?: JwtUserPayload;
-    }
+    interface Request { user?: JwtUserPayload }
   }
 }
 
-export function authMiddleware(
-  req: Request,
-  _res: Response,
-  next: NextFunction
-): void {
-  try {
+export const authMiddleware: RequestHandler = (req, res, next) => {
+  // The app integration guard and the domain router may both use this middleware.
+  if (req.user) return next();
+  res.set('Cache-Control', 'private, no-store');
+  void (async () => {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new AppError(
-        'Vui lòng đăng nhập để tiếp tục.',
-        401,
-        'UNAUTHORIZED'
-      );
-    }
+    if (!authHeader?.startsWith('Bearer ')) throw new AppError('Vui lòng đăng nhập để tiếp tục.', 401, 'UNAUTHORIZED');
+    const { userId, sessionId } = verifyAccessToken(authHeader.slice(7).trim());
+    const live = await identityRpc<(Omit<JwtUserPayload, 'userId'> & { status: UserStatus; sessionActive: boolean }) | null>(
+      'm1_live_session', { p_sid: sessionId, p_user: userId });
+    if (live && live.status !== UserStatus.ACTIVE && live.status !== UserStatus.WARNED) throw restrictedAccount();
+    if (!live?.sessionActive) throw new AppError('Phiên đăng nhập đã hết hạn hoặc bị thu hồi.', 401, 'SESSION_REVOKED');
+    const { email, role, isVerifiedStudent, anonymousHandle } = live;
+    req.user = { userId, email, role, isVerifiedStudent, anonymousHandle };
+  })().then(() => next(), next);
+};
 
-    const token = authHeader.slice(7).trim();
-    const payload = verifyAccessToken(token);
-    req.user = payload;
-    next();
-  } catch (err) {
-    if (err instanceof AppError) {
-      next(err);
-      return;
-    }
-    next(
-      new AppError(
-        'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.',
-        401,
-        'INVALID_ACCESS_TOKEN'
-      )
-    );
-  }
-}
+export const optionalAuth: RequestHandler = (req, res, next) =>
+  req.headers.authorization ? authMiddleware(req, res, next) : next();

@@ -27,7 +27,7 @@ export class CourseReviewController {
       const courseCode = String(req.params.courseCode);
       const detail = await courseReviewService.getCourseReviewDetail(
         courseCode,
-        req.user?.role
+        req.user
       );
       sendSuccess(res, detail);
     } catch (err) {
@@ -45,7 +45,7 @@ export class CourseReviewController {
       const result = await courseReviewService.createReview(
         req.user!.userId,
         input,
-        req.user!.role
+        req.user
       );
       sendSuccess(res, result, null, 201);
     } catch (err) {
@@ -68,7 +68,7 @@ export class CourseReviewController {
           page: req.query.page ? Number(req.query.page) : 1,
           limit: req.query.limit ? Number(req.query.limit) : 20,
         },
-        req.user?.role
+        req.user
       );
       sendSuccess(res, result.items, result.meta);
     } catch (err) {

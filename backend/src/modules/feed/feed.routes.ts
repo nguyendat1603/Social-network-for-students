@@ -1,13 +1,13 @@
 import { Router } from 'express';
-import { authMiddleware } from '../../common/middlewares/auth.middleware';
+import { authMiddleware, optionalAuth } from '../../common/middlewares/auth.middleware';
 import { verifiedStudentMiddleware } from '../../common/middlewares/verified-student.middleware';
 import { feedController } from './feed.controller';
 
 const router = Router();
 
 // Public / Authenticated Contextual Feeds (CAMPUS, DEPARTMENT, COURSE)
-router.get('/', (req, res, next) => feedController.listFeed(req, res, next));
-router.get('/posts/:postId', (req, res, next) =>
+router.get('/', optionalAuth, (req, res, next) => feedController.listFeed(req, res, next));
+router.get('/posts/:postId', optionalAuth, (req, res, next) =>
   feedController.getPostDetail(req, res, next)
 );
 

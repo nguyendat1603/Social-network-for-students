@@ -2,7 +2,7 @@
 
 **Contract baseline 1 — 09/12/2026.** [Scope](PROJECT_SPEC.md), [owner file](TEAM_ASSIGNMENT.md), [hiện trạng](IMPLEMENTATION_STATUS.md).
 
-**“Hiện tại”** là source có trong nhánh chuẩn bị. **“Đích”** là cam kết hai developer cần triển khai sau; không được coi bản chuẩn bị đã sửa auth/privacy/moderation/chat. Không đổi directory/API/schema chỉ vì đổi business modules.
+Phần M1 dưới đây mô tả code đã triển khai: **Development implemented — Pending final acceptance.** Kiểm thử SQL/HTTP/SMTP và browser E2E local đã đạt; ca xác minh OTP thủ công không thành công, chưa xác định nguyên nhân, và owner đã hoãn nghiệm thu thủ công cùng tích hợp Supabase shared đến giai đoạn cuối. Test adapter/catcher chỉ phục vụ local, không thuộc API contract hoặc startup production. Các phần ngoài M1 vẫn giữ các phân biệt baseline/đích. Xem [kết quả](IMPLEMENTATION_STATUS.md) và [gate còn mở](ACCEPTANCE_CHECKLIST.md).
 
 ## 1. HTTP, identifiers, errors và pagination (Dev 1)
 
@@ -17,21 +17,38 @@ Hiện tại `backend/src/common/utils/response.util.ts`:
 - `courses.id`, `users.id`, group/document/post/comment/conversation IDs: UUID strings theo SQL; `courses.code`: mã học phần như `IT3080`, không phải PK. `facultyId/courseId` không hoán đổi với code. Validator nhóm còn nhận integer legacy; DB repo là UUID, không phát sinh integer giả ở code mới.
 - Semester `YYYY.1/2/3`; ngày ISO-8601 UTC, validate server. URL ngoài chỉ http/https, không javascript/file/data cho input user; demo generated PDF là fixture riêng.
 - List feed/forum/resources: `page=1`, `limit=20`, max 50, meta total là số rows phù hợp; future queue grouping total phải cùng đơn vị item. Mã môn sai trả 404 `COURSE_NOT_FOUND`, không fallback toàn bộ. Unfiltered request chỉ khi không truyền code.
-- `apiRequest<T>` FE hiện chỉ trả `data`, bỏ meta và Error code/status; **Dev 1 bổ sung additive** `apiRequestWithMeta<T>` trả `{data,meta}` và typed `ApiError` (`status,code,details`) trong cùng file, giữ chữ ký/semantics `apiRequest` cho consumer cũ. Dev 2 dùng API hiện tại trước, mock wrapper mục tiêu trong tests khi cần paging; không viết client thứ hai. Dev 1 tự quản refresh/retry, không retry write không idempotent.
+- `apiRequest<T>` vẫn trả `data`. Extension `apiRequestWithMeta<T>` trả `{data,meta}`, `ApiError` có `status,code,details`; không viết API client thứ hai. Shared client refresh một lần, preflight refresh khi JWT sắp hết hạn, chỉ retry GET/HEAD. Không retry write đã gửi; nếu phải refresh sau khi write bị 401, người dùng bấm lại với draft còn nguyên do consumer quản lý.
 - Đích: 400 invalid, 401 thiếu/sai/hết phiên, 403 sai quyền/verified/status, 404 không tồn tại/không được thấy public, 409 conflict, 410 retired, 429 cooldown/rate limit, 500 generic. Public error không trả DB message/stack/secrets; log server phải redacted. Đây **chưa được enforce đầy đủ** bởi `errorMiddleware`.
 - Runtime prepared: mọi operation `/marketplace...` trả 410 `FEATURE_RETIRED` qua `retiredMarketplaceMiddleware`; FE `/marketplace/*` tombstone không load listing. Giữ read-state notification khi đi link cũ.
 
 ## 2. Identity, session, verified và ADMIN/MODERATOR (Dev 1)
 
-Hiện tại `common/utils/jwt.util.ts:JwtUserPayload` và `req.user`: `userId,email,role,isVerifiedStudent,anonymousHandle?`. FE profile DTO `types/identity.types.ts:AcademicProfile`, store `setSession(user,accessToken,refreshToken)`. Dev 2 chỉ dùng `userId` làm actor, không lấy author/userId do body client để quyết định quyền.
+`req.user`: `userId,email,role,isVerifiedStudent,anonymousHandle?` đọc mới từ DB qua `authMiddleware`, không lấy từ JWT claims. JWT HS256 có subject/session ID, 10 phút; refresh cookie HttpOnly same-site, max 30 ngày không gia hạn thêm, rotation theo session family và thu hồi cả family khi token đã dùng xuất hiện lại. FE store `setSession(user,accessToken[,legacyRefreshToken])` không giữ refresh trong JS. Dev 2 dùng `userId` làm actor, giữ checks owner/member/participant, không lấy actor/role từ body. `optionalAuth`, `verifiedStudentMiddleware`, `requireRoles(...)` tiếp tục được dùng chung.
 
-Hiện có POST `/identity/register-edu`, `/verify-otp`, `/resend-otp`, `/login`, `/refresh`; GET `/profile/me`, `/profile/:userId`; PUT `/profile`, PATCH `/anonymous-handle` (đường rút gọn ở đoạn này đều thuộc `/identity`). SSO callback hiện disabled mặc định, **không là yêu cầu release**.
+Các đường rút gọn dưới đây thuộc `/api/v1/identity`. `/oauth/school/callback` giữ endpoint `501`, không còn dev trust client assertions.
+
+| API | Input/quyền | Output |
+| --- | --- | --- |
+| POST `/register-edu` | Public, `fullName,email,password,passwordConfirmation` | 202 generic `{email,message,otpTtlSeconds,otpExpiresAt}`; không phân biệt trùng |
+| POST `/resend-otp` | Public, `{email}` whitelist HUST | 202 cùng shape; 429 rate limit |
+| POST `/verify-otp` | Public, `{email,otpCode,password}` | `{user,accessToken}` + refresh cookie; mật khẩu là bằng chứng tài khoản ban đầu |
+| POST `/login` | Public, `{email,password}` | `{user,accessToken}` + refresh cookie |
+| POST `/refresh`, `/logout` | Cookie + `X-Campus-Session: 1`, Origin nếu có phải đúng; logout có thể dùng JWT còn hiệu lực | `{user,accessToken}` + cookie mới / `{loggedOut:true}` + clear cookie |
+| POST `/forgot-password` | Public, `{email}` legacy cũng được | 202 `{message}` trung tính |
+| POST `/reset-password` | Public, `{email,otpCode,password,passwordConfirmation}` | `{message}`, thu hồi mọi phiên cũ |
+| GET `/catalog` | Public | Catalog giữ shape |
+| GET `/profile/:userId` | Phiên ACTIVE/WARNED, kể cả unverified | Chỉ DTO học thuật theo whitelist kể cả truy vấn chính mình; dùng `/profile/me` cho owner DTO. Guest nhận `401`; response `private, no-store`. |
+| GET `/profile/me`, PUT `/profile` | Phiên ACTIVE/WARNED, kể cả unverified; API update strict | Owner DTO; profile và skills ghi atomic |
+| PATCH `/anonymous-handle` | Verified + session; `{anonymousHandle}` | Owner DTO, cooldown 30 ngày; client avatar cũ bị bỏ qua |
+
+`/login` và `/verify-otp` dùng cùng header/session origin rule. `refreshToken` không còn ở body/response: đây là thay đổi wire có chủ đích cho auth client Dev 1; Dev 2 gửi request qua client cũ không cần tự thao tác refresh/cookie. Payload lỗi chung `400 INVALID_OTP` cho sai/hết hạn/đã dùng; 202 không bảo đảm thư đã tới. Verify và reset là hai purpose; OTP 5 phút, tối đa 5 lần; 60 giây giữa lần gửi / 5 lần mỗi giờ theo email/purpose, thêm IP buckets. Xác minh chứng minh kiểm soát hộp thư, không chứng nhận đang học.
 
 ### Ma trận đích
 
 | Operation | Guest | Unverified ACTIVE | Verified ACTIVE/WARNED | MODERATOR | ADMIN |
 | --- | --- | --- | --- | --- | --- |
 | Đọc feed/review/resource public PUBLISHED/catalog | Có | Có | Có | Có | Có |
+| Đọc hồ sơ học thuật theo ID | Không | Có | Có | Có | Có |
 | OTP/register/login/recovery | Public, rate-limit | Own verification | Own recovery | Own recovery | Own recovery |
 | GET own profile, PUT own academic fields/skills | Không | Có (trừ verified/status/role/Karma) | Có | Own | Own |
 | Đổi anonymous handle | Không | Không | Own + cooldown | Own | Own |
@@ -45,20 +62,26 @@ Không tự động cho ADMIN quyền đọc mọi private conversation/file nh�
 
 Đích suspension: login/refresh/authenticated requests đều kiểm trạng thái **hiện thời**, không chỉ claim; BANNED/SUSPENDED từ chối authenticated access (public anonymous read vẫn có thể đọc). WARNED vẫn dùng như ACTIVE. Temporary ban chỉ hết khi policy expiry được kiểm và ghi restore; JWT cũ không bypass ban/role downgrade. FE cache không là authorization.
 
-Dev 1 hoàn thiện refresh rotation/revocation/logout server, recovery token một lần/TTL, email OTP thật; thêm POST `/identity/logout`, `/identity/forgot-password`, `/identity/reset-password` như extension **đích chưa tồn tại**, không thay endpoint login/refresh của Dev 2. Public recovery response không tiết lộ email đã đăng ký.
-
-HUST whitelist chính xác `hust.edu.vn`, `sis.hust.edu.vn` (case-insensitive), không toàn bộ `.edu`. Backend hiện whitelist rộng hơn, profile PUT hiện đòi V; Dev 1 điều chỉnh theo ma trận, **Dev 2 không tự vá middleware khác**.
+HUST whitelist chính xác `hust.edu.vn`, `sis.hust.edu.vn` (case-insensitive), không mở rộng tự động sang subdomain. Login/recovery vẫn tương thích email của account cũ. M1 không tự hết hạn sanction: SUSPENDED/BANNED thu hồi phiên; restore có audit/expiry là M5. M1 app mount đã gate conversation và workspace/write nhóm, moderation/report cần verified, moderation settings write chỉ ADMIN; chưa thay nghiệp vụ Dev 2. Xem [tích hợp Dev 2](#tích-hợp-dev-2-sau-m1) bên dưới.
 
 ## 3. Anonymous identity và ownership flags (Dev 1)
 
-`common/middlewares/anonymous-context.middleware.ts:sanitizeAnonymousAuthor` và serializers feed/comment/review hiện có lỗi: named response mang cả real author và anonymous_handle. **Chưa sửa trong preparation**.
+`sanitizeAnonymousAuthor` đã được dùng ở feed/detail, comment/replies, forum và review (list/create), không có cờ moderator bypass.
 
 Đích:
-- Public anonymous: chỉ `author: { anonymous_handle, anonymous_avatar }`; không real author_id/id/name/MSSV/email/avatar hoặc liên kết profile.
+- Public anonymous: chỉ `author: { anonymous_handle, anonymous_avatar: null }`; không real author_id/id/name/MSSV/email/avatar hoặc liên kết profile.
 - Public named: real display fields tối thiểu, **không anonymous_handle/avatar**. Profile khác không lộ handle; own profile có thể trả handle cho owner.
 - Authenticated own content thêm additive `permissions: { canEdit: boolean, canDelete: boolean, canAcceptAnswer: boolean }`. FE không suy ownership anonymous từ author.id. Anonymous owner không được lộ ID để chữa nút accept.
-- Moderator trace chỉ ở reported-content admin API, kiểm M/target, audit lý do/actor/time; không optional trace public GET.
-- Notification actor=null cho hoạt động anonymous; body/reference không vô tình lộ danh tính. Test public/named/nested/own/mod khác nhau.
+- Moderator trace chỉ nên ở reported-content admin API, kiểm M/target, audit lý do/actor/time; không optional trace public GET. Audit trace hoàn chỉnh còn thuộc M5.
+- Notification actor=null cho reply anonymous và accept của chủ câu hỏi anonymous; áp dụng event mới, không sửa lịch sử. Hủy legacy avatar của authors ở tầng trình bày; không liên kết real profile qua thông tin public. `updatedAt`/`verifiedAt` chính xác, email/MSSV/lớp và handle không có trong profile người khác.
+
+### Tích hợp Dev 2 sau M1
+
+- Backend lấy actor từ `req.user.userId` do `authMiddleware` đọc trạng thái/role/verified hiện tại; không nhận actor từ body hoặc tin dữ liệu FE. Dùng thêm `verifiedStudentMiddleware` tại đóng góp/participation. Giữ ownership của resource, member/role của nhóm và participant của chat kiểm tra phía server dù gate M1 đã pass; staff không bypass tài nguyên riêng.
+- Giữ `communicationService`, button DM, DTO/REST và kiểm tra participant/member; target DM khác caller, tồn tại, ACTIVE/WARNED + verified. Dev 1 đã gate mount `/communication/conversations**` và `/study-groups` trừ GET/HEAD discovery; router mới phải duy trì `authMiddleware` + verified ở hành động tương ứng. Có smoke route local, chưa có bằng chứng trên Supabase shared.
+- Rà projection `academic_profiles.student_code` trong resource list/detail, member/workspace/task/doc, conversation/participant/sender, notification actor. Chỉ trả public display fields; nếu cần alias trong rollout, trả `null`, không trả MSSV/lớp/email/handle của người khác. Đây là thay đổi Dev 2 chưa triển khai ở M1.
+- Notification provider giữ `actorId:null` và không suy từ reference. Dev 2 cần redaction khi đọc legacy `ANSWER_ACCEPTED` liên quan câu hỏi anonymous (cả `actor_id` và actor object; fail closed nếu chưa xác định); giữ row lịch sử, không update/xóa.
+- FE giữ `apiRequest<T>` hoặc dùng `apiRequestWithMeta<T>`/`ApiError`; không tự đọc/ghi refresh cookie, không retry write đã gửi. Hồ sơ người khác cần phiên nhưng catalog/nội dung học thuật public giữ contract cũ. Không chuyển hóa demo data thành phiên API.
 
 ## 4. Catalog, schema và migration
 
@@ -71,7 +94,7 @@ Dev 1 sở hữu đọc/admin catalog; **giữ** `identityService.getCatalog()` 
 
 Dev 2 consume shape này hoặc hierarchy hiện tại; không ghi catalog từ resource/group flow. Môn phải thuộc khoa khi share resource. UI semester dùng danh mục thực thay hardcode về sau. Lecturer là catalog dùng review; không enrollment.
 
-35 bảng SQL (gồm ledger/reference_url); Supabase SDK dùng server key, JWT backend **không tự tạo auth.uid()**. Service-role bypass RLS nên permission check server bắt buộc. Không đổi kiến trúc thành Supabase Auth/Prisma/Redis.
+Baseline có 35 bảng SQL (gồm ledger/reference_url); migration M1 thêm `identity_sessions`, `identity_spent_refresh`, `identity_rate_limits` và cột OTP. Supabase SDK dùng server key, JWT backend **không tự tạo auth.uid()**. Service-role bypass RLS nên permission check server bắt buộc. Không đổi kiến trúc thành Supabase Auth/Prisma/Redis.
 
 Future migration có version + rollback/backfill plan, riêng Dev 1/Dev 2 theo TEAM_ASSIGNMENT; shared users/catalog do Dev 1. Không áp dụng migration trong baseline chuẩn bị. Không auto-seed khi start/build/test. Cloud schema/policy/grants phải xác minh trên DB đã định danh.
 

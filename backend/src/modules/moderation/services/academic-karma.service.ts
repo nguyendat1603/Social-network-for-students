@@ -153,7 +153,7 @@ export class AcademicKarmaService {
         karma_points,
         role,
         is_verified_student,
-        academic_profile:academic_profiles(full_name, avatar_url, student_code, major, faculty_id)
+        academic_profile:academic_profiles(full_name, avatar_url, major, faculty_id)
       `
       )
       .eq('is_verified_student', true)
@@ -176,7 +176,7 @@ export class AcademicKarmaService {
         userId: u.id,
         fullName: profile?.full_name || 'Sinh viên',
         avatarUrl: profile?.avatar_url || null,
-        studentCode: profile?.student_code || null,
+        studentCode: null,
         major: profile?.major || null,
         facultyId: profile?.faculty_id || null,
         karmaPoints: u.karma_points ?? 0,

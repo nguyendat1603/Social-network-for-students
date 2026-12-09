@@ -453,15 +453,22 @@ export class ReportEngineService {
     }
     // 1. If sanctioning a user (WARN, TEMPORARY_BAN, PERMANENT_BAN)
     if (dto.targetUserId) {
-      let nextStatus = 'ACTIVE';
+      let nextStatus: 'WARNED' | 'SUSPENDED' | 'BANNED';
       if (dto.actionTaken === 'WARN') nextStatus = 'WARNED';
-      if (dto.actionTaken === 'TEMPORARY_BAN') nextStatus = 'SUSPENDED';
-      if (dto.actionTaken === 'PERMANENT_BAN') nextStatus = 'BANNED';
+      else if (dto.actionTaken === 'TEMPORARY_BAN') nextStatus = 'SUSPENDED';
+      else if (dto.actionTaken === 'PERMANENT_BAN') nextStatus = 'BANNED';
+      else throw new AppError('Chế tài tài khoản không hợp lệ.', 403, 'INVALID_SANCTION_TARGET');
 
-      await supabase
+      // Do not change staff or downgrade an existing sanction through this legacy content endpoint.
+      const allowedFrom = nextStatus === 'WARNED' ? ['ACTIVE', 'WARNED'] : ['ACTIVE', 'WARNED', 'SUSPENDED'];
+      const { data: target, error } = await supabase
         .from('users')
         .update({ status: nextStatus })
-        .eq('id', dto.targetUserId);
+        .eq('id', dto.targetUserId).neq('id', moderatorId)
+        .in('role', ['UNVERIFIED_USER', 'VERIFIED_STUDENT']).in('status', allowedFrom)
+        .select('id').maybeSingle();
+      if (error) throw new AppError('Không thể cập nhật trạng thái tài khoản.', 500, 'SANCTION_FAILED');
+      if (!target) throw new AppError('Không được cập nhật tài khoản hoặc chế tài này.', 403, 'INVALID_SANCTION_TARGET');
 
       if (dto.deductKarma) {
         await academicKarmaService.recordKarmaTransaction({

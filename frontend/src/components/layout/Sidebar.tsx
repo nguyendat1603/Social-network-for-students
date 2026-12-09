@@ -114,9 +114,9 @@ export const Sidebar: React.FC = () => {
     useAnonymousMode();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate(APP_ROUTES.LOGIN);
+  const handleLogout = async () => {
+    try { await logout(); navigate(APP_ROUTES.LOGIN); }
+    catch { window.alert('Không thể kết thúc phiên. Vui lòng thử lại.'); }
   };
 
   return (

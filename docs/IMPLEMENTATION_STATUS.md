@@ -2,6 +2,8 @@
 
 **Ngày: 09/12/2026.** Đây là nguồn trạng thái chính thức; yêu cầu đích ở [PROJECT_SPEC](PROJECT_SPEC.md) và [SHARED_CONTRACTS](SHARED_CONTRACTS.md) không tự có nghĩa đã triển khai.
 
+**M1: Development implemented — Pending final acceptance.** Owner đã chấp thuận hướng kiến trúc và triển khai; sáu nhóm M1 đã được triển khai ở phạm vi phát triển. Kiểm thử tự động local đạt, nhưng không thay nghiệm thu thủ công hay kiểm tích hợp shared. Không đánh dấu production-ready.
+
 ## Baseline Git
 
 - Audited tree tại feature `93e5a4e0d17b676a3678f1335192e69a8bbb3510`.
@@ -16,12 +18,12 @@
 
 | ID | Owner | Trạng thái / source hiện có | Backlog còn lại |
 | --- | --- | --- | --- |
-| M1.1 | Dev 1 | COMPLETE — IdentityService/EduOtpStrategy + register/OTP pages | Sender email HUST thật, whitelist hẹp, rate-limit/atomic attempts |
-| M1.2 | Dev 1 | FIX — login/refresh JWT/auth.store | Status enforcement, refresh rotation/revoke/logout server; FE refresh/expiry |
-| M1.3 | Dev 1 | ADD — chưa recovery route/page | Token một lần/TTL/reset/anti-enumeration và mail |
-| M1.4 | Dev 1 | KEEP — AcademicProfileService/profile/skills forms | Own/unverified field rules, atomic replace skills, public DTO tối thiểu |
-| M1.5 | Dev 1 | FIX — sanitizer/handle service | Named payload lộ anonymous_handle cùng real ID; anonymous owner permission flags |
-| M1.6 | Dev 1 | FIX — auth/verified/controller roles | Live status/verified/ADMIN-MOD matrix, nhóm/chat/report chưa V, negative tests |
+| M1.1 | Dev 1 | Đã triển khai — whitelist HUST, OTP/mail/resume; SQL/HTTP, SMTP loopback và Chrome local đạt | Manual OTP, mailbox HUST, TLS/provider và Supabase thực |
+| M1.2 | Dev 1 | Đã triển khai — JWT + rotation/revoke/live check, FE refresh/logout; unit/mock, SQL/HTTP và Chrome local đạt | HTTPS cookie, reload/restart/multi-tab và nghiệm thu thủ công |
+| M1.3 | Dev 1 | Đã triển khai — recovery OTP tách purpose, single-use, revoke all; SQL/HTTP + SMTP loopback và Chrome local đạt | Manual với provider/HUST thật; PostgREST |
+| M1.4 | Dev 1 | Đã triển khai — owner/unverified, profile DTO, atomic skills, member UI/DM entry; SQL/HTTP và Chrome local đạt | Manual hai người, privacy projections Dev 2 và Supabase |
+| M1.5 | Dev 1 | Đã triển khai — serializer named/anonymous, flags, cooldown, actor cho event mới; unit/mock + SQL/HTTP và Chrome local đạt | Manual và cross-module; legacy notification redaction Dev 2, audit trace M5 |
+| M1.6 | Dev 1 | Đã triển khai — live role/verification/status; gates Dev 1/namespace Dev 2; SQL/HTTP đạt | Manual matrix; member/participant/target Dev 2; sanction expiry/restore/audit & admin workflows M5 |
 | M2.1 | Dev 1 | KEEP — campus/department/course feeds | Consistent error/paging/scope và visibility |
 | M2.2 | Dev 1 | COMPLETE — create post/composer | Own edit/soft-remove API/UI; tags/attachments/error/ownership |
 | M2.3 | Dev 1 | FIX — NestedCommentService/tree | Hidden parent/post checks, atomic counters và error UI |
@@ -54,11 +56,20 @@
 
 ## Blocker bảo mật/dữ liệu chưa sửa (không nhầm với preparation)
 
-**Dev 1:** privacy correlation qua named author payload, status không enforce tại auth/login/refresh, OTP không mail/recovery, roles/V chưa đồng nhất, moderation query/restore sai và `.delete()` destructive, report UI chưa nối, counters/accepted/ledger race, errors lộ DB, API client bỏ meta/details, RLS/grants/JWT backend không là Supabase Auth.
+**Dev 1:** M1 sửa privacy ở feed/review, auth live, OTP/recovery, typed client. Các vấn đề ngoài M1 vẫn còn: moderation query/restore/audit và `.delete()` destructive, report UI chưa nối, counters/accepted/ledger race; chưa xác minh RLS/grants của DB Supabase thực. JWT backend không là Supabase Auth.
 
 **Dev 2:** document/group URL/size validation, URL file ngoài không private/revocable, resource quota cũ, approval/membership/chat không atomic, Kanban thiếu edit/deadline/complete timestamp, task points cũ, DM history >50/cursor/receive refresh chưa đủ, participant sync khi rời nhóm, notification failure/paging/retry. Dùng auth/status contracts Dev 1, không triển khai auth thứ hai.
 
 Hai người test cross-module thay vì giao toàn bộ QA cho một người. Chưa biết actual DB schema/RLS/grants/backend production/mail/cloud/storage/backup; **không production-ready**.
+
+### Kiểm chứng và bàn giao phát triển M1 trên `feat/dev1-community`
+
+- **Baseline:** `c894a70faeb13f74fe51e1fc67b197bc9735eecd`. Windows, Node 22.21.1, Chrome headless. `npm.cmd --prefix frontend run typecheck`, `npm.cmd --prefix backend run typecheck`, `npm.cmd run build:frontend`, `npm.cmd run build:backend`, `git diff --check`: PASS. `npm.cmd run test:baseline`: FE **26/26**, BE **12/12**, demo/navigation đạt.
+- **Bằng chứng local trước chốt:** `node --test backend/tests/integration/m1-postgres.test.cjs` với env fixture: **7/7** (6 subtest + suite); `m1-local-http.test.cjs` với API local: **1/1** (role/status/suspend/restore). PostgreSQL 18 loopback có migration M1 nguyên file, vai trò Supabase mô phỏng; fixture schema bỏ hai lệnh extension và hai index trigram do Windows Application Control. Adapter `psql` chỉ trong test, không chứng minh PostgREST. SQL role grants, transaction và concurrency đã chạy thật trong sandbox.
+- **Browser và SMTP:** `m1-local-e2e` PASS với React → Express → PostgreSQL loopback, OTP thật vào SMTP catcher, profile/skills reload, refresh cookie, cooldown/named/anonymous, recovery/login/logout. `m1-local-inbox` PASS với thông báo địa chỉ tổng hợp và OTP hiển thị trên cả hai URL loopback; không thay ca xác minh thủ công. Browser fixture `m1-identity`/`demo-dev` đạt riêng. Không có delivery đến hộp thư HUST thật.
+- **Nghiệm thu thủ công hoãn:** owner gặp khó khăn truy cập inbox SMTP tạm và một lần xác minh OTP thủ công không thành công; chưa xác định nguyên nhân gốc. Không đánh dấu PASS cho ca này hoặc cho các ca thủ công chưa thực hiện. Owner quyết định dừng debug môi trường tạm và nghiệm thu đủ sáu nhóm ở giai đoạn tích hợp cuối.
+- **Cloud hoãn:** chưa chạy migration/backup/kiểm PostgREST hoặc RLS live trên Supabase shared; tiếp tục sau phát triển M1/M2/M5. Không đổi runtime Supabase hoặc các nghiệp vụ Dev 2. [Hướng dẫn](M1_IDENTITY_SETUP.md) và [gate còn mở](ACCEPTANCE_CHECKLIST.md) là căn cứ tiếp tục, không yêu cầu credential ở đợt chốt này.
+- **An toàn còn mở:** audit backend từ 10 xuống 3 mục sau cập nhật Express 4.22.3/Supabase JS 2.50.0; 1 high runtime Zod và 2 moderate dev `tsx`/`esbuild`, chưa loại bỏ. Cookie HTTPS thật, privacy/ACL Dev 2, moderator trace có audit M5 vẫn là gate, không phải lỗi đã xác nhận của lane local.
 
 ## Preparation này đã làm (không phải backlog implementation)
 
