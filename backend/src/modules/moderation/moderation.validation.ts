@@ -6,6 +6,7 @@ import {
   REPORT_TARGET_TYPES,
   ReportReasonCode,
   ReportTargetType,
+  isRetiredContentTarget,
 } from '../../common/constants/moderation-thresholds.constant';
 import {
   ExecuteModerationActionDTO,
@@ -22,6 +23,10 @@ export const validateSubmitReport = (body: Record<string, unknown>): SubmitRepor
   const reasonCode = body.reasonCode as ReportReasonCode;
   const description =
     typeof body.description === 'string' ? body.description.trim() : undefined;
+
+  if (isRetiredContentTarget(String(targetType)) || reasonCode === 'SCAM_HOUSING') {
+    throw new AppError('Không nhận báo cáo mới cho Marketplace hoặc Housing.', 410, 'FEATURE_RETIRED');
+  }
 
   if (!Object.values(REPORT_TARGET_TYPES).includes(targetType)) {
     throw new AppError(
@@ -101,6 +106,10 @@ export const validateExecuteModerationAction = (
       ? body.expiresAt.trim()
       : null;
   const deductKarma = body.deductKarma !== undefined ? Boolean(body.deductKarma) : true;
+
+  if (isRetiredContentTarget(String(targetType))) {
+    throw new AppError('Nội dung cũ chỉ được lưu lịch sử hoặc bác bỏ báo cáo.', 410, 'FEATURE_RETIRED');
+  }
 
   if (!Object.values(REPORT_TARGET_TYPES).includes(targetType)) {
     throw new AppError('Loại đối tượng không hợp lệ.', 400, 'INVALID_TARGET_TYPE');

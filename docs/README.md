@@ -1,16 +1,23 @@
-# Tài liệu dự án MXH_HSSV
+# Tài liệu Campus Social
 
-Cập nhật ngày 17/11/2026 sau khi đối chiếu source `9a7e33b`.
+## Nguồn chính thức (đọc theo thứ tự)
 
-| Tài liệu | Nội dung | Cách sử dụng |
-| --- | --- | --- |
-| [Đặc tả MVP](mvp-specification.md) | Mục tiêu nghiệp vụ của tám module | Định hướng ban đầu; không phải danh sách đã hoàn thành |
-| [API](api-specification.md) | Route hiện tại, quyền, input/output, validation và giới hạn | Tích hợp frontend/backend |
-| [Kiến trúc](architecture.md) | Thành phần runtime, luồng dữ liệu, quyền và khoảng trống | Hiểu code và lập kế hoạch kỹ thuật |
-| [Dữ liệu và ERD](database-erd.md) | Bảng/quan hệ/ràng buộc, DDL snapshot, lệch code–schema | Thiết kế migration và dựng DB |
-| [Triển khai](deployment-guide.md) | Env, SQL, cài đặt, build, kiểm tra, phát hành/rollback | Dựng local/staging; đọc blocker trước production |
-| [Báo cáo tính năng](feature-audit.md) | Hiện trạng từng nhóm tính năng, tính thực tế, đề xuất giản lược | Chủ dự án quyết định phạm vi MVP |
-| [Thiết kế giao diện](design.md) | Tham chiếu style | Đọc cùng source UI hiện tại |
-| [Figma prompt](figma-design-prompt.md) | Prompt và định hướng giao diện | Tài liệu tham khảo thiết kế |
+1. [PROJECT_SPEC](PROJECT_SPEC.md) — 5 module, 33 nhóm; Marketplace/Housing ngoài sản phẩm.
+2. [TEAM_ASSIGNMENT](TEAM_ASSIGNMENT.md) — Dev 1 M1/M2/M5; Dev 2 M3/M4; file owners.
+3. [SHARED_CONTRACTS](SHARED_CONTRACTS.md) — interface hiện tại/đích, authorization, URL-first, notifications/Karma.
+4. [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) — code đã có, lỗi/backlog, preparation và test evidence.
+5. [ACCEPTANCE_CHECKLIST](ACCEPTANCE_CHECKLIST.md) — automated/manual/integration release gates.
+6. [MARKETPLACE_RETIREMENT](MARKETPLACE_RETIREMENT.md) — gỡ ứng dụng, giữ schema/data/history.
+7. [AGENTS](../AGENTS.md) — quy tắc cho AI coding agents.
 
-Tài liệu hiện trạng phân biệt **code đã có**, **chưa triển khai**, **yêu cầu nghiệm thu** và **đề xuất cần quyết định**. Các đề xuất loại bỏ trong báo cáo chưa được áp dụng vào sản phẩm. Database cloud và triển khai production chưa được kiểm chứng trong đợt rà soát này.
+## Tham khảo còn hữu ích
+
+[navigation](navigation.md), [sample-data](sample-data.md), [Vercel frontend](vercel-deployment.md), [prototype UX v2](../design-reference/campus-social-nav-v2/README.md).
+
+## Lịch sử — không được ghi đè scope/contract mới
+
+- [MVP tám module](mvp-specification.md), [feature audit cũ](feature-audit.md).
+- [architecture](architecture.md), [API snapshot](api-specification.md), [ERD/SQL snapshot](database-erd.md), [deployment guide](deployment-guide.md): giữ để tra cứu, có chênh lệch được ghi tại status mới.
+- [School style](design.md), [Figma prompt cũ](figma-design-prompt.md): không là yêu cầu redesign. **Giữ Campus Social UX v2**.
+
+Historical documents không chứng minh cloud DB/realtime/mail/storage hoạt động. Không chạy SQL/seed chỉ vì guide cũ hướng dẫn.

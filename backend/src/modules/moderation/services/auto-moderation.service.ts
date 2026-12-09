@@ -3,6 +3,7 @@ import {
   MODERATION_THRESHOLDS,
   ReportReasonCode,
   ReportTargetType,
+  isRetiredContentTarget,
 } from '../../../common/constants/moderation-thresholds.constant';
 import { realtimeNotificationService } from '../../communication/services/realtime-notification.service';
 
@@ -16,6 +17,7 @@ export class AutoModerationService {
     targetId: string,
     reasonCode: ReportReasonCode
   ): Promise<{ autoHidden: boolean; reportsCount: number }> {
+    if (isRetiredContentTarget(targetType)) return { autoHidden: false, reportsCount: 0 };
     // 1. Fetch threshold setting from database, fallback to constants
     const { data: setting } = await supabase
       .from('auto_mod_settings')
@@ -119,39 +121,6 @@ export class AutoModerationService {
         break;
       }
 
-      case 'MARKETPLACE_ITEM': {
-        const { data: item } = await supabase
-          .from('marketplace_items')
-          .select('id, seller_id, title')
-          .eq('id', targetId)
-          .maybeSingle();
-        if (item) {
-          authorId = item.seller_id;
-          contentTitle = item.title || 'Mặt hàng thanh lý';
-          await supabase
-            .from('marketplace_items')
-            .update({ status: 'RESERVED' })
-            .eq('id', targetId);
-        }
-        break;
-      }
-
-      case 'HOUSING_LISTING': {
-        const { data: listing } = await supabase
-          .from('housing_listings')
-          .select('id, poster_id, title')
-          .eq('id', targetId)
-          .maybeSingle();
-        if (listing) {
-          authorId = listing.poster_id;
-          contentTitle = listing.title || 'Tin phòng trọ';
-          await supabase
-            .from('housing_listings')
-            .update({ status: 'CLOSED' })
-            .eq('id', targetId);
-        }
-        break;
-      }
     }
 
     // 4. Log auto-moderation action

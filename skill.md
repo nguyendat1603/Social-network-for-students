@@ -8,6 +8,8 @@ description: >-
 
 # MXH_HSSV — Master Skill & System Index
 
+> **Legacy playbook.** Ưu tiên [AGENTS](./AGENTS.md), [PROJECT_SPEC](./docs/PROJECT_SPEC.md), [TEAM_ASSIGNMENT](./docs/TEAM_ASSIGNMENT.md), [SHARED_CONTRACTS](./docs/SHARED_CONTRACTS.md). Mọi “Single Source of Truth”/8-module/Marketplace/stack requirements dưới đây đã bị thay thế.
+
 Tài liệu cơ sở chính (Single Source of Truth) của toàn dự án nằm tại:
 - [docs/mvp-specification.md](./docs/mvp-specification.md)
 - Yêu cầu nghiệp vụ gốc: [corefunction.txt](./corefunction.txt)

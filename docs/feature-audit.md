@@ -1,5 +1,7 @@
 # Báo cáo tính năng và mức độ thực tế
 
+> **AUDIT LỊCH SỬ — không là backlog/phân công chính thức.** Scope mới [PROJECT_SPEC](PROJECT_SPEC.md); Dev 1 M1/M2/M5 và Dev 2 M3/M4 tại [TEAM_ASSIGNMENT](TEAM_ASSIGNMENT.md). [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) ghi đính chính ledger/reference_url/UUID/settings/tests và changes preparation. Không dùng đề xuất tám module/quota/giảng viên bên dưới để ghi đè yêu cầu mới.
+
 Ngày rà soát: 17/11/2026. Baseline: `9a7e33b`. Phương pháp: đọc router/controller/validator/service, SQL, dependency và màn hình frontend. Đây là kiểm tra mã nguồn; chưa chạy liên thông với Supabase cloud, chưa kiểm chứng các tuyên bố về RLS, hiệu năng hoặc “hoàn tất MVP” trong README cũ.
 
 ## 1. Cách đọc trạng thái

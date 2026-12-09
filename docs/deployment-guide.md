@@ -1,5 +1,7 @@
 # Hướng dẫn dựng môi trường và triển khai
 
+> **Hướng dẫn lịch sử, không tự thực thi SQL/seed.** Setup hiện hành tại [README](../README.md); [SHARED_CONTRACTS](SHARED_CONTRACTS.md) và [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) thay các kết luận ledger/settings/demo/hosting cũ. Chỉ dùng DB development/staging đã định danh, migration có version được duyệt. Marketplace retired ứng dụng, schema SQL06 vẫn giữ; SSO không bắt buộc.
+
 Đối chiếu repo ngày 17/11/2026 tại `9a7e33b`. Hướng dẫn áp dụng cho source hiện có. Chưa xác nhận cloud database thực tế, chưa triển khai dịch vụ trong lần rà soát này.
 
 ## 1. Điều kiện và giới hạn

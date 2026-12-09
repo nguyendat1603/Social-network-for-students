@@ -1,5 +1,7 @@
 # Dữ liệu mẫu phát triển
 
+> Dùng cùng [PROJECT_SPEC](PROJECT_SPEC.md), [SHARED_CONTRACTS](SHARED_CONTRACTS.md) và [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md). Demo preview production được phép nhưng chỉ đọc, không quyền API; Marketplace fixtures đã bỏ. Các seed commands bên dưới chỉ tham khảo, không chạy vào DB chưa định danh.
+
 ## Xem ngay, không cần database
 
 Đăng nhập `gakusei` / `4444`. Chế độ chỉ xem hiện có:

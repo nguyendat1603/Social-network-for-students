@@ -146,6 +146,9 @@ export class ModerationController {
       }
 
       const reasonCode = String(req.params.reasonCode);
+      if (reasonCode === 'SCAM_HOUSING') {
+        throw new AppError('Cấu hình lịch sử của tính năng đã ngừng là chỉ đọc.', 410, 'FEATURE_RETIRED');
+      }
       const thresholdCount = Number(req.body.thresholdCount);
       if (!Number.isInteger(thresholdCount) || thresholdCount < 1) {
         throw new AppError(

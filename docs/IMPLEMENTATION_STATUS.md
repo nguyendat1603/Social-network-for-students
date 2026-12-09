@@ -1,0 +1,104 @@
+# Trạng thái triển khai và baseline bàn giao
+
+**Ngày: 09/12/2026.** Đây là nguồn trạng thái chính thức; yêu cầu đích ở [PROJECT_SPEC](PROJECT_SPEC.md) và [SHARED_CONTRACTS](SHARED_CONTRACTS.md) không tự có nghĩa đã triển khai.
+
+## Baseline Git
+
+- Audited tree tại feature `93e5a4e0d17b676a3678f1335192e69a8bbb3510`.
+- Fetched main **`531647b0143486dc135ac4becc3149a597ee0362`**, merge PR #5, parent chứa feature; **tree giống audit** `3ae8249a6645e932222abeb50449be0fc8874e36`.
+- Local main fast-forward từ `fcf62c2`, guarded ancestry/CAS update rồi switch (không stash/force/rebase); preparation trên **`chore/shared-development-baseline`**.
+- Personal `.gitignore` thêm `/locals/` không stage/commit; tài liệu local chỉ tham khảo, không dependency cho đồng đội.
+- Commit preparation tra từ Git/PR của branch (không tự nhúng SHA của chính file). Owner merge branch trước khi hai developer dùng cùng main merge SHA.
+
+## 33 nhóm tính năng: hiện có và việc còn lại
+
+**KEEP** tái dùng, **FIX** có lỗi, **COMPLETE** thiếu đoạn, **ADD** chưa có, **SIMPLIFY** giảm cơ chế. Mọi DB-backed E2E vẫn **chưa xác minh** trong preparation.
+
+| ID | Owner | Trạng thái / source hiện có | Backlog còn lại |
+| --- | --- | --- | --- |
+| M1.1 | Dev 1 | COMPLETE — IdentityService/EduOtpStrategy + register/OTP pages | Sender email HUST thật, whitelist hẹp, rate-limit/atomic attempts |
+| M1.2 | Dev 1 | FIX — login/refresh JWT/auth.store | Status enforcement, refresh rotation/revoke/logout server; FE refresh/expiry |
+| M1.3 | Dev 1 | ADD — chưa recovery route/page | Token một lần/TTL/reset/anti-enumeration và mail |
+| M1.4 | Dev 1 | KEEP — AcademicProfileService/profile/skills forms | Own/unverified field rules, atomic replace skills, public DTO tối thiểu |
+| M1.5 | Dev 1 | FIX — sanitizer/handle service | Named payload lộ anonymous_handle cùng real ID; anonymous owner permission flags |
+| M1.6 | Dev 1 | FIX — auth/verified/controller roles | Live status/verified/ADMIN-MOD matrix, nhóm/chat/report chưa V, negative tests |
+| M2.1 | Dev 1 | KEEP — campus/department/course feeds | Consistent error/paging/scope và visibility |
+| M2.2 | Dev 1 | COMPLETE — create post/composer | Own edit/soft-remove API/UI; tags/attachments/error/ownership |
+| M2.3 | Dev 1 | FIX — NestedCommentService/tree | Hidden parent/post checks, atomic counters và error UI |
+| M2.4 | Dev 1 | FIX — VoteEngagementService/UP-DOWN-HELPFUL | Atomic counters/idempotency/visibility/points |
+| M2.5 | Dev 1 | FIX — forum đọc QUESTION, accepted answer | Anonymous owner UI, concurrent accept/status/reward rules |
+| M2.6 | Dev 1 | FIX — ilike filters/catalog/course search | Invalid code không fallback all, meta/escape/paging |
+| M2.7 | Dev 1 | ADD — chưa follow persistence | User-course relation/migration, API/UI idempotent follow |
+| M2.8 | Dev 1 | FIX — review 5 scores/aggregates | Privacy named/anonymous, moderation aggregate sync, error/unique tests |
+| M3.1 | Dev 2 | FIX — hierarchy khoa/môn, semesters API | UI semesters hardcode, faculty-course validation, SDK errors |
+| M3.2 | Dev 2 | FIX — JSON URL metadata upload | URL-first validation, bỏ size giả, mô tả hash metadata đúng |
+| M3.3 | Dev 2 | COMPLETE — list/filter/resource hub | Paging/meta/invalid code/error |
+| M3.4 | Dev 2 | SIMPLIFY — iframe/link + download event | Bỏ Karma quota đang có, preview fallback/visibility, error detail |
+| M3.5 | Dev 2 | FIX — DocumentRatingService | Status/atomic counters/idempotent call Karma |
+| M3.6 | Dev 2 | ADD — chưa own resource management | Own list/edit/soft-remove API/UI/security tests |
+| M4.1 | Dev 2 | KEEP — search/discover groups | Catalog dependency/error/paging bounded |
+| M4.2 | Dev 2 | COMPLETE — create group/slots/LEAD/chat | Manage group/recruitment API/UI, transaction/capacity |
+| M4.3 | Dev 2 | FIX — apply/reviewApplication | Atomic approval last-slot, retry/idempotency/error handling |
+| M4.4 | Dev 2 | COMPLETE — member/LEAD asserts, display | Leave/remove/transfer LEAD, chat/docs access synchronization |
+| M4.5 | Dev 2 | COMPLETE — create/status/delete Kanban | Edit assignment/deadline, completed_at/validation, bỏ task Karma đích |
+| M4.6 | Dev 2 | COMPLETE — member metadata URL sharing | Membership revocation checks, external file limitations UI; không bắt upload |
+| M4.7 | Dev 2 | FIX — REST DM/group chat; **member DM entry đã thêm** | ASC+limit50/cursor/history/refresh, participant/status/verified, concurrency |
+| M5.1 | Dev 1 | COMPLETE — report API/modal, legacy submit đã chặn | Modal chưa mount academic cards, target validity/V/rate-limit/threshold reason |
+| M5.2 | Dev 1 | FIX — dashboard/queue/auto-mod, legacy archive guard đã thêm | users.full_name/avatar sai projection, document restore APPROVED sai enum, review metadata, soft-remove thay delete |
+| M5.3 | Dev 1 | COMPLETE — sanctions ghi status/log | User list/admin/restore/expiry; token/login/refresh enforcement với M1 |
+| M5.4 | Dev 1 | ADD — catalog GET, chưa admin UI/API | Faculty/course/lecturer admin, code/archive/constraint/migration policy |
+| M5.5 | Dev 1 | FIX — moderation_actions/history | Sai join profile, log restore/settings/catalog/user, paging/retention/integrity |
+| M5.6 | Dev 1 | SIMPLIFY — ledger/score/tier cũ; giveaway mới đã dừng | Atomic delta/dedup phân biệt DB error, bỏ privilege gates, history/stats/top filter |
+
+Đường source: FE `frontend/src/features/<domain>` và `services/types`; BE `backend/src/modules/<domain>`; SQL `database/schema/01..08`. Q&A kỹ thuật ở feed/course-review nhưng business owner cùng Dev 1. Có **35 bảng**, ledger ở SQL08, `notifications.reference_url` ở SQL07; nhận định cũ “thiếu DDL” không đúng.
+
+## Blocker bảo mật/dữ liệu chưa sửa (không nhầm với preparation)
+
+**Dev 1:** privacy correlation qua named author payload, status không enforce tại auth/login/refresh, OTP không mail/recovery, roles/V chưa đồng nhất, moderation query/restore sai và `.delete()` destructive, report UI chưa nối, counters/accepted/ledger race, errors lộ DB, API client bỏ meta/details, RLS/grants/JWT backend không là Supabase Auth.
+
+**Dev 2:** document/group URL/size validation, URL file ngoài không private/revocable, resource quota cũ, approval/membership/chat không atomic, Kanban thiếu edit/deadline/complete timestamp, task points cũ, DM history >50/cursor/receive refresh chưa đủ, participant sync khi rời nhóm, notification failure/paging/retry. Dùng auth/status contracts Dev 1, không triển khai auth thứ hai.
+
+Hai người test cross-module thay vì giao toàn bộ QA cho một người. Chưa biết actual DB schema/RLS/grants/backend production/mail/cloud/storage/backup; **không production-ready**.
+
+## Preparation này đã làm (không phải backlog implementation)
+
+1. Đồng bộ Git an toàn, official scope 5/33 và assignment **Dev 1 M1/M2/M5, Dev 2 M3/M4**, contracts/checklist/AGENTS.
+2. Application-level retirement Marketplace: gỡ isolated FE/BE code, nav/routes active, API 410; giữ URL tombstone, shared CSS/components và legacy schema/history.
+3. Academic member DM button reuse service; không redesign messenger hoặc hoàn thiện M4.
+4. Chặn legacy reports/actions/reward mới; auto-mod legacy no-op, dismiss legacy append archive audit mà không restore/delete listing/points.
+5. Sửa kỳ vọng nav/demo và fixture loader/case IDs để test đúng supported preview; không xóa test có ý nghĩa hoặc thay backend security bằng mock success.
+6. Không chạy seed/migration/SQL hay sửa `database/`; không fix auth/privacy/academic moderation/concurrency ngoài retirement.
+
+## Verification
+
+Audit trước: 22 FE tests **16 pass/6 fail** (nav/demo expectation lỗi thời), browser bootstrap `require is not defined`.
+
+Preparation đã chạy ngày **09/12/2026**, Windows / **Node 22.21.1**, Chrome headless; người thực hiện: coding agent trong preparation branch. Các lệnh npm thực chạy qua `npm.cmd` trên PowerShell:
+
+| Command | Kết quả cuối |
+| --- | --- |
+| `npm.cmd --prefix frontend run typecheck` | PASS |
+| `npm.cmd --prefix backend run typecheck` | PASS |
+| `npm.cmd run build:frontend` | PASS — Vite 6.1.0, 135 modules |
+| `npm.cmd run build:backend` | PASS — TypeScript |
+| `npm.cmd run test:baseline` | PASS — FE **22/22**, backend retirement HTTP/mock regression **5/5**, demo/navigation scripts đạt |
+| `git diff --check` | PASS |
+| `git diff HEAD --name-only -- database` | Rỗng — schema/SQL không đổi |
+
+Backend regression không load env; DB access bất ngờ bị throw. HTTP test kiểm 410 các method/đường dẫn cũ và demo header không vượt 401 của protected routes; mock test kiểm legacy archive chỉ chạm reports/audit, không listing/chat/ledger. Đây không phải chứng minh authorization toàn hệ thống hoặc transaction DB.
+
+Browser command prefix: `node frontend/tests/campus-shell.browser.cjs`. Dev URL `http://127.0.0.1:5177`; production build preview URL `http://127.0.0.1:4177`. Chỉ frontend servers, không khởi động backend:
+
+| Arguments sau prefix | Kết quả cuối |
+| --- | --- |
+| `http://127.0.0.1:5177` | PASS — 8 widths 320–1440px, nav/mobile Menu, Escape/focus, anonymous toggle, badge, composer, admin visibility/logout |
+| `http://127.0.0.1:5177 all-routes` | PASS — **22 routes × 2 widths** (1440/390), năm course tabs giữ code, retired pages không listing fetch; member DM lỗi/retry/thành công; modal focus, send lỗi giữ draft, OAuth callback |
+| `http://127.0.0.1:5177 regressions` | PASS — catalog/resource/group lỗi/retry/invalid code, filters/composer 320/390/1440, 5 rating labels, messenger stale/delayed send/read/error |
+| `http://127.0.0.1:5177 demo-dev` | PASS — sample login sai/đúng, screens, profile/admin blocked, zero backend requests, write guard, logout |
+| `http://127.0.0.1:4177 demo-prod` | PASS — fresh production build preview: sample login/screens, read-only controls, profile/admin blocked, zero backend requests, logout |
+
+Trong vòng chạy có lỗi harness cũ: selector feed/exit, kỳ vọng context rail và tab label chứa mã môn. Đã đối chiếu source UX v2, đổi sang semantic selector, kiểm đủ năm tab/href mang mã môn; chạy lại đạt, không sửa UI để chiều test. Browser mọi mode đều assert không có uncaught runtime exception. Production browser không import source để gọi write trực tiếp; write guard production được kiểm bằng Node test với production-mode harness, browser kiểm controls và zero requests.
+
+Screenshot fixture cục bộ (không commit) dưới `%LOCALAPPDATA%/Temp/opencode/`: smoke `campus-shell-1796814228252-22888`, all-routes `campus-shell-1796814328356-30348`, regressions `campus-shell-1796814228252-26328`. Official docs links và **33 status rows/owners duy nhất** đã kiểm đạt; `.gitignore` cá nhân giữ hash `3606dcde8fddb4ada54ff6b6cdbf4fdf17f78d62`, không stage `locals/`, env hoặc artifacts.
+
+Browser dùng fixture intercept + test auth cô lập, không backend thật. Tests không thay thế checklist release: auth matrix/privacy, OTP mailbox, migrations/RLS, file ACL, two-user chat, concurrent last-slot/vote/ledger và moderation E2E phải do module owners bổ sung trên staging được duyệt. Legacy archive update-report/append-audit vẫn là hai thao tác, chưa bảo đảm atomic khi audit persist lỗi; không thêm migration/transaction trong preparation. Không chạy seed/migration/DB write hoặc deploy cloud; không merge main.

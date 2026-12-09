@@ -5,13 +5,12 @@ export type ReportReasonCode =
   | 'COPYRIGHT_WRONG_DOC'
   | 'SPAM';
 
-export type ReportTargetType =
+export type AcademicReportTargetType =
   | 'POST'
   | 'COMMENT'
   | 'DOCUMENT'
-  | 'COURSE_REVIEW'
-  | 'MARKETPLACE_ITEM'
-  | 'HOUSING_LISTING';
+  | 'COURSE_REVIEW';
+export type ReportTargetType = AcademicReportTargetType | 'MARKETPLACE_ITEM' | 'HOUSING_LISTING';
 
 export type ReportStatus = 'PENDING' | 'RESOLVED_REMOVED' | 'RESOLVED_DISMISSED';
 
@@ -23,7 +22,7 @@ export type ModerationActionType =
   | 'PERMANENT_BAN';
 
 export interface SubmitReportPayload {
-  targetType: ReportTargetType;
+  targetType: AcademicReportTargetType;
   targetId: string;
   reasonCode: ReportReasonCode;
   description?: string;
@@ -148,7 +147,7 @@ export interface ModerationActionItem {
   target_user_id?: string | null;
   target_type: ReportTargetType;
   target_id: string;
-  action_taken: ModerationActionType;
+  action_taken: ModerationActionType | 'ARCHIVE_LEGACY_REPORT';
   reason: string;
   expires_at?: string | null;
   created_at: string;

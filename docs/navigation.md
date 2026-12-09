@@ -1,10 +1,12 @@
 # Điều hướng Campus
 
+> Scope/ownership chính thức: [PROJECT_SPEC](PROJECT_SPEC.md), [TEAM_ASSIGNMENT](TEAM_ASSIGNMENT.md). Marketplace đã retire; URL cũ chỉ thông báo, không nav/link sản phẩm.
+
 ## Thanh bên
 
 - **Trang chủ**: bản tin toàn trường.
 - **Học tập**: Học phần, Kho tài liệu, Nhóm học & đồ án.
-- **Cộng đồng**: Thảo luận khoa, Chợ sinh viên, Phòng trọ & ở ghép.
+- **Cộng đồng**: Thảo luận khoa.
 - **Cá nhân**: Tin nhắn, Thông báo, Uy tín & đặc quyền.
 - **Hồ sơ**: bấm tài khoản ở cuối thanh bên; mock hiển thị yêu cầu đăng nhập thật.
 - Kiểm duyệt chỉ hiển thị cho ADMIN/MODERATOR.

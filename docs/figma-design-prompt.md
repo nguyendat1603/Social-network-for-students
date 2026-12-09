@@ -1,4 +1,5 @@
 # SCHOOL — STYLE REFERENCE & FIGMA PROMPT (MXH_HSSV)
+> **Prompt lịch sử, không là UI contract mới.** Dùng [PROJECT_SPEC](PROJECT_SPEC.md), [SHARED_CONTRACTS](SHARED_CONTRACTS.md) và [UX v2](../design-reference/campus-social-nav-v2/README.md); không khôi phục thiết kế School hoặc Marketplace.
 > **Personal academic desktop for creative souls** — Reference: [`design.md`](../design.md)
 
 Tài liệu này đồng bộ hệ thống giao diện của **MXH_HSSV (UniSphere)** theo đúng chuẩn thiết kế **School — Style Reference** trong [`design.md`](../design.md).

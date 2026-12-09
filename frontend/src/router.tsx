@@ -21,8 +21,7 @@ import { CourseReviewDirectoryPage } from './features/course-review/pages/Course
 import { SubjectQaForumPage } from './features/course-review/pages/SubjectQaForumPage';
 import { DocumentDetailPage } from './features/resource-hub/pages/DocumentDetailPage';
 import { ResourceHubPage } from './features/resource-hub/pages/ResourceHubPage';
-import { StudentMarketplacePage } from './features/marketplace/pages/StudentMarketplacePage';
-import { RoommateHousingPage } from './features/marketplace/pages/RoommateHousingPage';
+import { RetiredFeaturePage } from './components/common/RetiredFeaturePage';
 import { MessengerPage } from './features/communication/pages/MessengerPage';
 import { NotificationsPage } from './features/communication/pages/NotificationsPage';
 import { AcademicKarmaPage } from './features/moderation/pages/AcademicKarmaPage';
@@ -173,23 +172,8 @@ export const AppRouter: React.FC = () => {
           }
         />
 
-        {/* Module 6: Campus Marketplace & Housing */}
-        <Route
-          path={APP_ROUTES.MARKETPLACE_ITEMS}
-          element={
-            <ProtectedRoute>
-              <StudentMarketplacePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path={APP_ROUTES.HOUSING_FINDER}
-          element={
-            <ProtectedRoute>
-              <RoommateHousingPage />
-            </ProtectedRoute>
-          }
-        />
+        {/* Retired URLs remain readable; no listing API or data is loaded. */}
+        <Route path="/marketplace/*" element={<RetiredFeaturePage />} />
 
         {/* Module 7: Realtime Communication */}
         <Route

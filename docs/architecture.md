@@ -1,5 +1,7 @@
 # Kiến trúc hệ thống MXH_HSSV
 
+> **Snapshot lịch sử, không là phạm vi hiện hành.** Năm module và owner tại [PROJECT_SPEC](PROJECT_SPEC.md)/[TEAM_ASSIGNMENT](TEAM_ASSIGNMENT.md), interface tại [SHARED_CONTRACTS](SHARED_CONTRACTS.md), đính chính tại [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md). Giữ kiến trúc REST; Marketplace mount đã thay bằng 410. Các lỗi/thiếu cột được mô tả phía dưới phải kiểm lại source, không tự thêm hạ tầng.
+
 Ngày đối chiếu: 17/11/2026. Cơ sở: mã nguồn tại `9a7e33b`. Tài liệu mô tả triển khai trong repo; không xác nhận cấu hình hay trạng thái database đang chạy trên cloud.
 
 ## 1. Phạm vi và nguồn chuẩn

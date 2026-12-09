@@ -2,13 +2,13 @@ import { useDialog } from '../../../hooks/useDialog';
 import React, { useState } from 'react';
 import {
   ReportReasonCode,
-  ReportTargetType,
+  AcademicReportTargetType,
 } from '../../../types/moderation.types';
 import { moderationService } from '../../../services/moderation.service';
 
 interface ReportViolationModalProps {
   isOpen: boolean;
-  targetType: ReportTargetType;
+  targetType: AcademicReportTargetType;
   targetId: string;
   targetTitle?: string;
   onClose: () => void;
@@ -20,11 +20,6 @@ const REASONS: Array<{ code: ReportReasonCode; label: string; desc: string }> = 
     code: 'LEAKED_EXAM',
     label: 'Đề thi cấm tiết lộ / Gian lận học thuật',
     desc: 'Đề thi bảo mật của trường hoặc tài liệu cấm sao chép (Ngưỡng tự động ẩn: 3 báo cáo)',
-  },
-  {
-    code: 'SCAM_HOUSING',
-    label: 'Lừa đảo phòng trọ / Thanh lý đồ giả mạo',
-    desc: 'Cọc ảo, chiếm đoạt tài sản hoặc thông tin sai lệch (Ngưỡng tự động ẩn: 3 báo cáo)',
   },
   {
     code: 'HARASSMENT_TOXIC',

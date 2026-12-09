@@ -1,0 +1,95 @@
+# Checklist nghiệm thu
+
+Checklist là **yêu cầu đích**, không dấu “đã hoàn thành”. [Status](IMPLEMENTATION_STATUS.md) ghi evidence từng baseline. Ghi rõ SHA, người test, environment, command/result và case chưa chạy khi bàn giao.
+
+## 1. Gate tự động cho mọi PR
+
+```powershell
+npm --prefix frontend run typecheck
+npm --prefix backend run typecheck
+npm run build:frontend
+npm run build:backend
+npm run test:baseline
+git diff --check
+```
+
+Node baseline: FE nav/demo/notifications; backend regression scope/HTTP retired/mocks. Không kết nối DB. Bổ sung tests thực cho module, không đổi kỳ vọng chỉ để xanh.
+
+Browser fixture (Node 22 + Chrome Windows; `CHROME_PATH` override nếu cần):
+
+```powershell
+# Terminal 1: chỉ frontend, không backend
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 5177 --strictPort
+# Terminal 2:
+node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177
+node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177 all-routes
+node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177 regressions
+node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:5177 demo-dev
+```
+
+Sau build, chạy preview riêng `npm --prefix frontend run preview -- --host 127.0.0.1 --port 4177 --strictPort`, rồi `node frontend/tests/campus-shell.browser.cjs http://127.0.0.1:4177 demo-prod`.
+
+Fixture browser intercept API, auth giả chỉ trong profile tạm; screenshot/profile nằm dưới `%LOCALAPPDATA%/Temp/opencode`. Đây **không là E2E backend/DB**. Không chạy browser logged-in trên unidentified DB.
+
+## 2. M1 — Dev 1
+
+- [ ] **M1.1** HUST email hợp lệ đăng ký/nhận OTP thật; sai domain, expired/wrong/replayed OTP, max attempts, cooldown/resend/rate-limit, mail lỗi có xử lý.
+- [ ] **M1.2** Login/logout/expiry/refresh rotation/revocation; logout và password reset làm vô hiệu phiên theo contract, không infinite retry.
+- [ ] **M1.3** Recovery một lần có TTL, không enumeration, reset sai/expired token bị chặn, không lộ credential.
+- [ ] **M1.4** Own profile/skills read/write/reload; unique MSSV; unverified chỉ sửa field được phép, không tự verified/role/status/Karma.
+- [ ] **M1.5** Public named response không handle, anonymous không real ID/name/avatar/MSSV; nested/comment/review/notification/profile/errors không correlation; owner dùng permission flags; moderator trace có audit.
+- [ ] **M1.6** Auth matrix backend: guest/unverified/verified/outsider/MODERATOR/ADMIN; staff không mặc định đọc private chat; forged body/role/demo flag không bypass.
+
+## 3. M2 — Dev 1
+
+- [ ] **M2.1** Feed campus/khoa/môn đúng scope/PUBLISHED; năm tab giữ code, detail giữ breadcrumb.
+- [ ] **M2.2** Owner tạo/sửa/gỡ bài, người khác không sửa; tags/attachments/status giữ nhất quán, không xóa audit.
+- [ ] **M2.3** Comment/reply cùng post; invalid parent, hidden/deleted post/parent bị chặn; counters không lost update.
+- [ ] **M2.4** Vote/toggle/switch đúng counters/unique/idempotency, không tự farm Karma hoặc vote hidden target.
+- [ ] **M2.5** Chỉ tác giả QUESTION accept comment cùng post (kể cả own anonymous question); concurrent request không nhiều accepted; reward đúng contract.
+- [ ] **M2.6** Search/filter/paging/error; code không tồn tại không trả toàn hệ thống.
+- [ ] **M2.7** Follow/unfollow idempotent, reload giữ theo user, không chỉ state local.
+- [ ] **M2.8** Review/kinh nghiệm hợp lệ, unique theo kỳ, 5 score hiện hành; aggregate cập nhật hide/restore/remove; anonymous đúng.
+
+## 4. M3 — Dev 2
+
+- [ ] **M3.1** Faculty-course nhất quán, semesters/types đúng dữ liệu, catalog lỗi khác rỗng.
+- [ ] **M3.2** URL-first tạo đúng metadata; reject unsafe URL/invalid input, không hardcode size hay hứa hash bytes.
+- [ ] **M3.3** Lọc khoa/môn/kỳ/loại/từ khóa và paging; invalid course/error không empty-success.
+- [ ] **M3.4** Preview embed/link fallback, download URL rõ host ngoài; không quota theo Karma; hidden/removed metadata không public.
+- [ ] **M3.5** Vote/toggle/concurrent counters và một lần contribution recognition; self/retry không farm.
+- [ ] **M3.6** Own list/edit/gỡ metadata; outsider không quản lý; reports/history giữ, không tự xóa file ngoài.
+
+## 5. M4 — Dev 2
+
+- [ ] **M4.1** Search/discover/recruiting/course filter và errors.
+- [ ] **M4.2** Create/manage/reopen-close recruitment, valid slot/capacity gồm LEAD, lỗi giữa chừng không orphan group.
+- [ ] **M4.3** Apply/approve/reject; không approve lại hoặc quá chỗ khi hai request đồng thời; membership/chat/notification nhất quán.
+- [ ] **M4.4** Member/LEAD transfer/leave/remove; không bỏ nhóm không có LEAD, người bị loại mất workspace/chat/doc metadata access.
+- [ ] **M4.5** Create/edit assignment/deadline/status/delete task cơ bản; assignee member, invalid date/outsider denied, không bắt PM nâng cao/scheduler.
+- [ ] **M4.6** Chỉ member đọc/ghi group document metadata, paste URL trực tiếp không lộ metadata private; UI nêu rõ URL ngoài không thể thu hồi quyền bytes.
+- [ ] **M4.7** Hai user bắt đầu DM từ member context, không self/unverified/outsider chat; history >50 và nhận tin bằng poll/refresh; stale A→B không ghi đè, gửi lỗi giữ draft.
+
+## 6. M5 — Dev 1
+
+- [ ] **M5.1** Report mở được từ academic content; verified, target hợp lệ/được thấy, duplicate/rate-limit/threshold reason đúng.
+- [ ] **M5.2** Queue thấy hidden content, hide/soft-remove/restore đúng permission và status; metadata review, counters/accepted refs/aggregate/points và audit nhất quán.
+- [ ] **M5.3** Warn/suspend/restore user; ADMIN/MODERATOR matrix; login/refresh/token cũ bị suspend chặn ngay; no self/last-admin lockout.
+- [ ] **M5.4** ADMIN quản trị faculty/course/lecturer, code unique, tránh cascade phá lịch sử, non-admin denied.
+- [ ] **M5.5** Actor/target/reason/time/result, hide/restore/settings/catalog/user actions có audit; log không bị user sửa; lỗi persist không giả thành công.
+- [ ] **M5.6** Reward một lần theo contract, atomic ledger/total, duplicate khác DB lỗi, history giữ, không quyền học tập theo tier.
+
+## 7. Cross-module/retirement/demo gates
+
+- [ ] Câu hỏi anonymous → reply → accepted → Karma → notification không lộ author correlation.
+- [ ] Resource share → find → preview/download → vote → owner manage → report/hide/restore không stale visibility.
+- [ ] Group approval → workspace/task/doc/chat → remove member → từ chối mọi private request cũ.
+- [ ] Bell/list/read one/read all toàn tài khoản đúng recipient, failure không thay read-state, link nội bộ hợp lệ.
+- [ ] `/marketplace`/`/marketplace/housing/...` tombstone; không nav/form/listing fetch; mọi API prefix 410; no new reports/rewards legacy.
+- [ ] Legacy reports/actions/ledger/messages/notifications vẫn giữ; archive legacy report không restore/delete listing hay đổi điểm; SQL06 không đổi.
+- [ ] Demo dev/production preview không token/session thật, write bị chặn trước fetch, backend không nhận demo authorization; profile/admin blocked.
+- [ ] Desktop/mobile 1440/390/320px, không overflow; loading/empty/error/retry, dialog focus/Tab/Escape, five course tabs đúng code.
+
+## 8. Gate DB/security trước phát hành
+
+Chỉ trên DB staging đã định danh: schema drift/RLS/grants/role test; service-role không thay quyền API; concurrent votes/last-slot/accepted/ledger + lỗi giữa chừng; backup/rollback cho migration. Không claim production-ready trước khi owner ký checklist và manual acceptance. Chuẩn bị baseline không chạy migration/seed/DB E2E và không tự sửa toàn bộ các lỗi trên.

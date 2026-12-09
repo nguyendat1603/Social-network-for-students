@@ -29,6 +29,11 @@ export const REPORT_TARGET_TYPES = {
 export type ReportTargetType =
   (typeof REPORT_TARGET_TYPES)[keyof typeof REPORT_TARGET_TYPES];
 
+// Legacy values stay readable in reports/logs, never new contribution targets.
+export function isRetiredContentTarget(targetType: string): boolean {
+  return targetType === 'MARKETPLACE_ITEM' || targetType === 'HOUSING_LISTING';
+}
+
 export const MODERATION_ACTION_TYPES = {
   AUTO_HIDE: 'AUTO_HIDE',
   DELETE_CONTENT: 'DELETE_CONTENT',

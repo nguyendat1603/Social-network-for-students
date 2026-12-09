@@ -1,3 +1,5 @@
+LỊCH SỬ: danh sách tám module dưới đây đã được thay bằng docs/PROJECT_SPEC.md (5 module/33 nhóm), docs/TEAM_ASSIGNMENT.md và docs/SHARED_CONTRACTS.md. Không dùng để khôi phục Marketplace/SSO/hạ tầng ngoài phạm vi.
+
 Hệ thống chức năng cốt lõi (Core Functions) cho nền tảng mạng xã hội sinh viên, được chuẩn hóa theo từng module nghiệp vụ để thiết kế cơ sở dữ liệu và triển khai backend/frontend:
 1. Identity & Student Verification (Định danh & Xác thực)
 Xác thực email trường (.edu / domain trường): Đăng ký/đăng nhập qua OTP email sinh viên hoặc SSO OAuth2 của trường để cấp huy hiệu "Verified Student".

@@ -1,5 +1,7 @@
 # Đặc tả API HTTP MXH_HSSV
 
+> **API inventory lịch sử 17/11, không phải contract hiện hành đầy đủ.** Đọc [SHARED_CONTRACTS](SHARED_CONTRACTS.md) và [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md) trước. Marketplace prefix hiện chỉ trả 410; legacy reports chỉ archive/dismiss; GET settings đã role-check, UUID nhóm đã hỗ trợ, unread count riêng đã có. Các route recovery/follow/admin mới là backlog, không suy từ snapshot này là đã triển khai.
+
 Ngày đối chiếu: 17/11/2026; mã nguồn gốc `9a7e33b`. Đây là danh mục route và hợp đồng hiện tại, không phải xác nhận các endpoint đã chạy thành công với database cloud. Base URL local: `http://localhost:4000/api/v1`.
 
 ## 1. Quy ước

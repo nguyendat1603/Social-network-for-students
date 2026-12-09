@@ -73,7 +73,7 @@ export const AutoModThresholdSettings: React.FC<AutoModThresholdSettingsProps> =
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {settings.map((s) => {
+        {settings.filter(s => s.reason_code !== 'SCAM_HOUSING').map((s) => {
           const isEditing = editingCode === s.reason_code;
           return (
             <div
