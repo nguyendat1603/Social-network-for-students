@@ -16,8 +16,6 @@ export const CAMPUS_NAV_GROUPS: Array<{ id: string; label: string; items: Campus
   ] },
   { id: 'community', label: 'Cộng đồng', items: [
     { label: 'Thảo luận khoa', to: APP_ROUTES.DEPARTMENT_FEED, icon: 'building' },
-    { label: 'Chợ sinh viên', to: APP_ROUTES.MARKETPLACE_ITEMS, icon: 'shop' },
-    { label: 'Phòng trọ & ở ghép', to: APP_ROUTES.HOUSING_FINDER, icon: 'home' },
   ] },
   { id: 'personal', label: 'Cá nhân', items: [
     { label: 'Tin nhắn', to: APP_ROUTES.MESSENGER, icon: 'message' },
@@ -34,6 +32,5 @@ export const CAMPUS_ALL_NAV: CampusNavItem[] = [CAMPUS_HOME, ...CAMPUS_NAV_GROUP
 export function isCampusNavActive(to: string, pathname: string) {
   if (to === APP_ROUTES.COURSES) return pathname === to || pathname === APP_ROUTES.COURSE_FEED || pathname.startsWith('/course-reviews');
   if (to === APP_ROUTES.CAMPUS_FEED) return pathname === to || pathname.startsWith('/feed/posts/');
-  if (to === APP_ROUTES.MARKETPLACE_ITEMS) return pathname === to;
   return pathname === to || pathname.startsWith(`${to}/`);
 }

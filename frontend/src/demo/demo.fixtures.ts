@@ -147,7 +147,6 @@ export function demoRead(endpoint: string): unknown {
     members: [{ group_id: group.id, user_id: author.id, member_role: 'LEAD', assigned_role: 'Điều phối', joined_at: created, user: { ...author, skills: [] } }],
     slots: group.slots, tasks: [{ id: 'demo-task', group_id: group.id, title: '[Demo] Thống nhất kế hoạch học', status: 'TODO', position_order: 0, created_at: created }], documents: [], applications: [], conversationId: conversation.id,
   };
-  else if (path === '/marketplace/items' || path === '/marketplace/housing') value = [];
   else if (path === '/communication/conversations') value = [conversation];
   else if (path === '/communication/conversations/demo-conversation/messages') value = [{ id: 'demo-message', conversation_id: conversation.id, sender_id: author.id, message_type: 'TEXT', content: 'Đây là tin nhắn minh họa. Gửi tin nhắn cần đăng nhập thật.', created_at: created, sender: author }];
   else if (path === '/communication/notifications') value = { unreadCount: 1, items: [{ id: 'demo-notification', recipient_id: 'demo-viewer', type: 'POST_REPLY', title: '[Demo] Phản hồi trong thảo luận', body: 'Thông báo minh họa, không gửi từ hệ thống thật.', reference_url: '/feed/posts/demo-post', is_read: false, created_at: created }] };

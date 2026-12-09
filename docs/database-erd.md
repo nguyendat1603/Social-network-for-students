@@ -1,5 +1,7 @@
 # Đặc tả dữ liệu và ERD MXH_HSSV
 
+> **ERD/dictionary lịch sử; không chạy như migration.** Source SQL hiện có **35 bảng gồm karma_ledger**, SQL07 có notifications.reference_url; một số projection/aliases bên dưới đã thay đổi. Tham chiếu [SHARED_CONTRACTS](SHARED_CONTRACTS.md), [IMPLEMENTATION_STATUS](IMPLEMENTATION_STATUS.md), [retirement](MARKETPLACE_RETIREMENT.md). SQL06 được giữ nguyên cho lịch sử dù ứng dụng chợ đã gỡ. Không xác nhận schema cloud.
+
 Đối chiếu ngày 17/11/2026 với source `9a7e33b`. Nguồn mô hình hiện có là tám file `database/schema/*.sql`; không phải bản xuất từ database cloud. Phần Prisma chỉ phản ánh một phần hệ thống, không dùng để suy ra toàn bộ schema.
 
 ## 1. Quy ước

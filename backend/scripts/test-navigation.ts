@@ -13,12 +13,12 @@ for (const pathname of [
   '/feed', '/feed/posts/example', '/courses', '/feed/course', '/course-reviews',
   '/course-reviews/forum', '/course-reviews/IT3080', '/resources', '/resources/example',
   '/study-groups', '/study-groups/example/workspace', '/feed/department',
-  '/marketplace', '/marketplace/housing', '/messenger', '/notifications', '/karma',
+  '/messenger', '/notifications', '/karma',
 ]) {
   assert.equal(CAMPUS_ALL_NAV.filter(item => isCampusNavActive(item.to, pathname)).length, 1, pathname);
 }
 assert.ok(isCampusNavActive(APP_ROUTES.COURSES, '/course-reviews/forum'));
-assert.ok(!isCampusNavActive(APP_ROUTES.MARKETPLACE_ITEMS, '/marketplace/housing'));
+assert.ok(CAMPUS_ALL_NAV.every(item => !item.to.startsWith('/marketplace')));
 for (const course of sampleCourses) {
   const tabs = courseNavigation(course.code);
   assert.equal(tabs.length, 5);

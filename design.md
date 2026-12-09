@@ -1,4 +1,5 @@
 # School — Style Reference
+> **Historical reference only.** Official scope/ownership/contracts: [PROJECT_SPEC](docs/PROJECT_SPEC.md), [TEAM_ASSIGNMENT](docs/TEAM_ASSIGNMENT.md), [SHARED_CONTRACTS](docs/SHARED_CONTRACTS.md). Preserve [Campus Social UX v2](design-reference/campus-social-nav-v2/README.md); do not redesign using the older School rules below.
 > personal desktop for creative souls
 
 **Theme:** light

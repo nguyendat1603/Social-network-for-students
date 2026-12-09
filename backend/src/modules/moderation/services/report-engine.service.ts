@@ -11,6 +11,7 @@ import {
 import { autoModerationService } from './auto-moderation.service';
 import { academicKarmaService } from './academic-karma.service';
 import { realtimeNotificationService } from '../../communication/services/realtime-notification.service';
+import { isRetiredContentTarget } from '../../../common/constants/moderation-thresholds.constant';
 
 export class ReportEngineService {
   /**
@@ -322,6 +323,10 @@ export class ReportEngineService {
     targetId: string,
     dto: ResolveReportDTO
   ) {
+    const legacyTarget = isRetiredContentTarget(targetType);
+    if (legacyTarget && dto.status !== 'RESOLVED_DISMISSED') {
+      throw new AppError('Chỉ có thể bác bỏ/lưu lịch sử báo cáo của tính năng đã ngừng.', 410, 'FEATURE_RETIRED');
+    }
     // 1. Update status of reports
     const { data: updatedReports, error: updateError } = await supabase
       .from('content_reports')
@@ -337,6 +342,20 @@ export class ReportEngineService {
 
     if (updateError) {
       throw new AppError(updateError.message, 500, 'REPORT_UPDATE_ERROR');
+    }
+
+    if (legacyTarget) {
+      if ((updatedReports || []).length > 0) {
+        const { error } = await supabase.from('moderation_actions').insert({
+          moderator_id: moderatorId,
+          target_type: targetType,
+          target_id: targetId,
+          action_taken: 'ARCHIVE_LEGACY_REPORT',
+          reason: dto.reason || 'Lưu lịch sử báo cáo: tính năng đã ngừng hỗ trợ.',
+        });
+        if (error) throw new AppError(error.message, 500, 'ACTION_ERROR');
+      }
+      return { resolvedCount: (updatedReports || []).length, actionTaken: 'ARCHIVED_LEGACY' };
     }
 
     // 2. If RESOLVED_DISMISSED -> restore content visibility
@@ -405,12 +424,6 @@ export class ReportEngineService {
       case 'COURSE_REVIEW':
         await supabase.from('course_reviews').update({ status: 'PUBLISHED' }).eq('id', targetId);
         break;
-      case 'MARKETPLACE_ITEM':
-        await supabase.from('marketplace_items').update({ status: 'AVAILABLE' }).eq('id', targetId);
-        break;
-      case 'HOUSING_LISTING':
-        await supabase.from('housing_listings').update({ status: 'OPEN' }).eq('id', targetId);
-        break;
     }
   }
 
@@ -428,12 +441,6 @@ export class ReportEngineService {
       case 'COURSE_REVIEW':
         await supabase.from('course_reviews').delete().eq('id', targetId);
         break;
-      case 'MARKETPLACE_ITEM':
-        await supabase.from('marketplace_items').delete().eq('id', targetId);
-        break;
-      case 'HOUSING_LISTING':
-        await supabase.from('housing_listings').delete().eq('id', targetId);
-        break;
     }
   }
 
@@ -441,6 +448,9 @@ export class ReportEngineService {
    * Executes a direct sanction / disciplinary action against a user or content.
    */
   async executeDirectAction(moderatorId: string, dto: ExecuteModerationActionDTO) {
+    if (isRetiredContentTarget(dto.targetType)) {
+      throw new AppError('Tính năng đã ngừng hỗ trợ.', 410, 'FEATURE_RETIRED');
+    }
     // 1. If sanctioning a user (WARN, TEMPORARY_BAN, PERMANENT_BAN)
     if (dto.targetUserId) {
       let nextStatus = 'ACTIVE';

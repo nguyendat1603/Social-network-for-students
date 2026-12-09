@@ -1,5 +1,7 @@
 # Campus Social — Navigation UX v2 (prototype)
 
+> **Giữ visual direction, không suy ra scope từ prototype.** [PROJECT_SPEC](../../docs/PROJECT_SPEC.md), [TEAM_ASSIGNMENT](../../docs/TEAM_ASSIGNMENT.md), [SHARED_CONTRACTS](../../docs/SHARED_CONTRACTS.md) là authoritative. Saved chỉ prototype, follow là backlog M2; Marketplace đã retire, không khôi phục để khớp prototype.
+
 Đây là prototype HTML/CSS/JavaScript của Campus Social, phục vụ việc duyệt thiết kế. **Không tích hợp backend, không gửi dữ liệu thật.**
 
 ## Cách mở

@@ -226,8 +226,8 @@ export const AdminModerationDashboardPage: React.FC = () => {
               <option value="COMMENT">Bình luận (COMMENT)</option>
               <option value="DOCUMENT">Tài liệu (DOCUMENT)</option>
               <option value="COURSE_REVIEW">Review học phần (COURSE_REVIEW)</option>
-              <option value="MARKETPLACE_ITEM">Chợ thanh lý (MARKETPLACE_ITEM)</option>
-              <option value="HOUSING_LISTING">Nhà trọ / Ở ghép (HOUSING_LISTING)</option>
+              <option value="MARKETPLACE_ITEM">Lịch sử đã ngừng: MARKETPLACE_ITEM</option>
+              <option value="HOUSING_LISTING">Lịch sử đã ngừng: HOUSING_LISTING</option>
             </select>
 
             <select
@@ -246,7 +246,7 @@ export const AdminModerationDashboardPage: React.FC = () => {
             >
               <option value="">Tất cả lý do vi phạm</option>
               <option value="LEAKED_EXAM">Đề thi cấm leak</option>
-              <option value="SCAM_HOUSING">Lừa đảo phòng trọ</option>
+              <option value="SCAM_HOUSING">Lý do lịch sử: SCAM_HOUSING</option>
               <option value="HARASSMENT_TOXIC">Công kích cá nhân / Độc hại</option>
               <option value="COPYRIGHT_WRONG_DOC">Tài liệu sai / Bản quyền</option>
               <option value="SPAM">Spam quảng cáo</option>

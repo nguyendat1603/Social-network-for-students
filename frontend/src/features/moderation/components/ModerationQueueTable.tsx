@@ -54,6 +54,7 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
         };
 
         const author = item.target_content?.real_author;
+        const retired = item.target_type === 'MARKETPLACE_ITEM' || item.target_type === 'HOUSING_LISTING';
 
         return (
           <div
@@ -89,7 +90,7 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
                       color: 'var(--color-charcoal-ink)',
                     }}
                   >
-                    {item.target_type}
+                    {retired ? `Lịch sử đã ngừng: ${item.target_type}` : item.target_type}
                   </span>
                   <span
                     style={{
@@ -251,11 +252,12 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
                   cursor: 'pointer',
                 }}
               >
-                ✓ Bác bỏ báo cáo & Khôi phục
+                {retired ? 'Lưu lịch sử báo cáo' : '✓ Bác bỏ báo cáo & Khôi phục'}
               </button>
 
               <button
                 type="button"
+                disabled={retired}
                 onClick={() =>
                   onResolve(
                     item.target_type,
@@ -280,6 +282,7 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
 
               <button
                 type="button"
+                disabled={retired}
                 onClick={() => onSanctionClick(item)}
                 style={{
                   padding: '7px 14px',

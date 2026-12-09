@@ -1,4 +1,5 @@
 ﻿import React from 'react';
+import { StartDirectMessageButton } from '../../communication/components/StartDirectMessageButton';
 import {
   GroupApplicationItem,
   GroupMemberItem,
@@ -73,6 +74,7 @@ export const MemberRoleList: React.FC<MemberRoleListProps> = ({
                     ` • MSSV: ${m.user.academic_profile.student_id}`}
                 </div>
               </div>
+              <StartDirectMessageButton targetUserId={m.user_id} />
               {m.user?.karma_points !== undefined && (
                 <span style={{ fontSize: 12, color: 'var(--color-charcoal-ink)', fontWeight: 600 }}>
                   {m.user.karma_points} Karma

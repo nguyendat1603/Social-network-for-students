@@ -1,11 +1,12 @@
 // Run via: node tests/campus-shell.browser.cjs http://127.0.0.1:5177 regressions
 // Uses the smoke runner's isolated auth and intercepted API; never a real backend.
-module.exports = async ({ send, evaluate, until, baseUrl, assert, artifacts, setCatalogMode }) => {
+module.exports = async ({ send, evaluate, until, baseUrl, assert, artifacts, sample, setCatalogMode }) => {
   const screenshot = async name => {
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     require('node:fs').writeFileSync(require('node:path').join(artifacts, name + '.png'), Buffer.from(data, 'base64'));
   };
-  const navigate = route => send('Page.navigate', { url: baseUrl + route });
+  const navigate = route => send('Page.navigate', { url: baseUrl + route.replaceAll('IT3080', sample.courseCode) });
+  const hasDocument = `!!document.querySelector('main a[href="/resources/${sample.documentId}"]')`;
   const change = (selector, value) => evaluate(`(() => {
     const el = document.querySelector(${JSON.stringify(selector)});
     const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -20,20 +21,20 @@ module.exports = async ({ send, evaluate, until, baseUrl, assert, artifacts, set
   assert.equal(await evaluate(`document.querySelector('main').innerText.includes('Đang tải kho tài liệu')`), false);
   setCatalogMode('normal');
   await evaluate(`document.querySelector('[role=alert] button').click()`);
-  await until(`!!document.querySelector('main a[href="/resources/demo-document"]')`);
+  await until(hasDocument);
   assert.equal(await evaluate(`!!document.querySelector('[role=alert]')`), false);
   setCatalogMode('empty');
   await navigate('/resources?code=IT3080');
   await until(`document.querySelector('[role=alert]')?.textContent.includes('Không tìm thấy học phần')`);
   assert.equal(await evaluate(`document.querySelector('main').innerText.includes('Đang tải kho tài liệu')`), false);
   await navigate('/resources');
-  await until(`!!document.querySelector('main a[href="/resources/demo-document"]')`);
+  await until(hasDocument);
   setCatalogMode('normal');
   await navigate('/resources?code=UNKNOWN');
   await until(`!!document.querySelector('[role=alert]')`);
-  assert.equal(await evaluate(`!!document.querySelector('main a[href="/resources/demo-document"]')`), false);
-  await change('#resource-filter-1', '1');
-  await until(`!!document.querySelector('main a[href="/resources/demo-document"]') && !document.querySelector('[role=alert]')`);
+  assert.equal(await evaluate(hasDocument), false);
+  await change('#resource-filter-1', sample.courseId);
+  await until(`${hasDocument} && !document.querySelector('[role=alert]')`);
   console.log('PASS catalog failure/retry, empty catalog and invalid resource course recovery');
   for (const mode of ['hierarchy-error', 'resource-error']) {
     setCatalogMode(mode);
@@ -42,14 +43,14 @@ module.exports = async ({ send, evaluate, until, baseUrl, assert, artifacts, set
     assert.equal(await evaluate(`document.querySelector('main').innerText.includes('Chưa có tài liệu')`), false);
     setCatalogMode('normal');
     await evaluate(`document.querySelector('[role=alert] button').click()`);
-    await until(`!!document.querySelector('main a[href="/resources/demo-document"]') && !document.querySelector('[role=alert]')`);
+    await until(`${hasDocument} && !document.querySelector('[role=alert]')`);
   }
 
   await navigate('/study-groups?code=UNKNOWN');
   await until(`document.querySelector('[role=alert]')?.textContent.includes('Không tìm thấy học phần')`);
   assert.equal(await evaluate(`document.querySelector('main').innerText.includes('Chưa có nhóm')`), false);
-  await change('main select', '1');
-  await until(`!document.querySelector('[role=alert]') && document.querySelector('main').innerText.includes('[Demo] Nhóm học')`);
+  await change('main select', sample.courseId);
+  await until(`!document.querySelector('[role=alert]') && document.querySelector('main').innerText.includes('[Mẫu] Cùng học')`);
   console.log('PASS invalid study course preserves catalog and recovers through course selection');
   setCatalogMode('group-error');
   await navigate('/study-groups?code=IT3080');
@@ -57,12 +58,12 @@ module.exports = async ({ send, evaluate, until, baseUrl, assert, artifacts, set
   assert.equal(await evaluate(`document.querySelector('main').innerText.includes('Chưa có nhóm')`), false);
   setCatalogMode('normal');
   await evaluate(`document.querySelector('[role=alert] button').click()`);
-  await until(`!document.querySelector('[role=alert]') && document.querySelector('main').innerText.includes('[Demo] Nhóm học')`);
+  await until(`!document.querySelector('[role=alert]') && document.querySelector('main').innerText.includes('[Mẫu] Cùng học')`);
 
   for (const width of [320, 390, 1440]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 600, deviceScaleFactor: 1, mobile: width < 810 });
     await navigate('/resources?code=IT3080');
-    await until(`!!document.querySelector('main a[href="/resources/demo-document"]')`);
+    await until(hasDocument);
     assert.equal(await evaluate(`document.documentElement.scrollWidth > innerWidth + 1`), false);
     if (width < 810) assert.equal(await evaluate(`Array.from(document.querySelectorAll('.campus-resource-filters select')).every(el => el.getBoundingClientRect().width > 240)`), true);
     await screenshot(`resources-${width}`);

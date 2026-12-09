@@ -1,4 +1,5 @@
 # School — Style Reference
+> **Tham khảo style lịch sử, không authoritative.** Giữ [Campus Social UX v2](../design-reference/campus-social-nav-v2/README.md) theo [PROJECT_SPEC](PROJECT_SPEC.md); không redesign theo School tokens bên dưới.
 > personal desktop for creative souls
 
 **Theme:** light

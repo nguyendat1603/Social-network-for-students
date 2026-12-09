@@ -11,7 +11,8 @@
     "seed:check": "tsx scripts/seed-demo.ts --check",
     "seed:demo": "tsx scripts/seed-demo.ts --apply",
     "test:demo": "tsx scripts/test-demo-data.ts",
-    "test:navigation": "tsx scripts/test-navigation.ts"
+    "test:navigation": "tsx scripts/test-navigation.ts",
+    "test:baseline": "node --test tests/regression/*.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.49.1",

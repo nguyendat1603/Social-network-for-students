@@ -37,12 +37,13 @@ function harness(dev, initialDemo = false) {
   return { load, session, real, calls, events };
 }
 
-test('Dev accepts only 4444, persists per-tab demo, never changes real authentication', () => {
+test('Demo accepts only the sample username/password and never changes real authentication', () => {
   const h = harness(true);
   const { useDemoStore, isDemoMode } = h.load('demo/demo.store.ts');
-  assert.equal(useDemoStore.getState().enter('1234'), false);
+  assert.equal(useDemoStore.getState().enter('gakusei', '1234'), false);
+  assert.equal(useDemoStore.getState().enter('other', '4444'), false);
   assert.equal(isDemoMode(), false);
-  assert.equal(useDemoStore.getState().enter('4444'), true);
+  assert.equal(useDemoStore.getState().enter('gakusei', '4444'), true);
   assert.equal(isDemoMode(), true);
   assert.equal(h.real.get('mxh_hssv_access_token'), 'existing-real-session');
   assert.equal(h.real.size, 1);
@@ -55,13 +56,14 @@ test('Demo reads only isolated fixtures; every write and unknown endpoint is rej
   const h = harness(true, true);
   const { apiRequest } = h.load('services/api.client.ts');
   const posts = await apiRequest('/feed');
-  assert.equal(posts[0].id, 'demo-post');
+  assert.match(posts[0].id, /^[0-9a-f-]{36}$/);
   posts[0].title = 'mutated by consumer';
   assert.notEqual((await apiRequest('/feed'))[0].title, 'mutated by consumer');
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'post']) {
     await assert.rejects(apiRequest('/feed/posts', { method, body: '{}' }), /đăng nhập thật/);
   }
   await assert.rejects(apiRequest('/moderation/admin/queue'), /chưa có dữ liệu demo/);
+  await assert.rejects(apiRequest('/marketplace/items'), /chưa có dữ liệu demo/);
   assert.equal(h.calls.length, 0);
   assert.equal(h.events.length, 5);
 });
@@ -77,13 +79,18 @@ test('Real API path remains unchanged outside demo, including login and Authoriz
   assert.deepEqual(JSON.parse(h.calls[0].options.body), { email: 'student@example.edu', password: 'test-password' });
 });
 
-test('Production rejects 4444 and forged demo storage, always uses the existing API path', async () => {
+test('Production preview stays isolated: sample storage is not API authorization', async () => {
   const h = harness(false, true);
   const { useDemoStore, isDemoMode } = h.load('demo/demo.store.ts');
-  assert.equal(useDemoStore.getState().active, false);
-  assert.equal(useDemoStore.getState().enter('4444'), false);
-  assert.equal(isDemoMode(), false);
+  assert.equal(useDemoStore.getState().active, true);
+  assert.equal(useDemoStore.getState().enter('gakusei', 'wrong'), false);
+  assert.equal(isDemoMode(), true);
   const { apiRequest } = h.load('services/api.client.ts');
+  assert.ok((await apiRequest('/feed')).length > 0);
+  await assert.rejects(apiRequest('/communication/conversations/direct', { method: 'POST', body: '{}' }), /đăng nhập thật/);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.real.get('mxh_hssv_access_token'), 'existing-real-session');
+  useDemoStore.getState().exit();
   assert.equal((await apiRequest('/feed')).source, 'real-api');
   assert.equal(h.calls.length, 1);
 });

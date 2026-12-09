@@ -8,7 +8,7 @@ import { feedRoutes } from './modules/feed/feed.routes';
 import { studyGroupRoutes } from './modules/study-group/study-group.routes';
 import { courseReviewRoutes } from './modules/course-review/course-review.routes';
 import { resourceHubRoutes } from './modules/resource-hub/resource-hub.routes';
-import { marketplaceRoutes } from './modules/marketplace/marketplace.routes';
+import { retiredMarketplaceMiddleware } from './common/middlewares/retired-marketplace.middleware';
 import { communicationRoutes } from './modules/communication/communication.routes';
 import { moderationRoutes } from './modules/moderation/moderation.routes';
 
@@ -26,7 +26,7 @@ app.use(express.json({ limit: '10mb' }));
 app.get('/api/v1/health', (_req, res) => {
   sendSuccess(res, {
     service: 'mxh-hssv-backend',
-    phase: 'Phase 4 - Complete 8-Module MVP with Moderation & Reputation System',
+    phase: 'Shared development baseline - 5 business modules (implementation in progress)',
     database: 'Supabase Online PostgreSQL',
     timestamp: new Date().toISOString(),
   });
@@ -47,8 +47,8 @@ app.use('/api/v1/course-reviews', courseReviewRoutes);
 // Module 5: Document & Resource Hub
 app.use('/api/v1/resources', resourceHubRoutes);
 
-// Module 6: Campus Marketplace & Housing
-app.use('/api/v1/marketplace', marketplaceRoutes);
+// Retired API prefix, including all historical item/housing operations.
+app.use('/api/v1/marketplace', retiredMarketplaceMiddleware);
 
 // Module 7: Realtime Communication & Notifications
 app.use('/api/v1/communication', communicationRoutes);

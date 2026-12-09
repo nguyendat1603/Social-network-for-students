@@ -30,10 +30,14 @@ async function main() {
   let nextId = 0;
   const pending = new Map();
   let sessionId;
-  const ts = require('typescript');
-  const vm = require('node:vm');
-  const fixtureExports = {};
-  vm.runInNewContext(ts.transpileModule(require('node:fs').readFileSync(path.join(__dirname, '../src/demo/demo.fixtures.ts'), 'utf8').replaceAll('import.meta.env.DEV', 'true'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fixtureExports, URL, btoa, structuredClone });
+  const load = require('../../scripts/test-typescript.cjs').createTypeScriptLoader();
+  const fixtureExports = load(path.join(__dirname, '../src/demo/demo.fixtures.ts'));
+  const { sampleCourses } = load(path.join(__dirname, '../src/demo/sample-data.ts'));
+  const course = sampleCourses[1];
+  const sample = {
+    courseCode: course.code, courseId: course.id,
+    documentId: fixtureExports.demoRead(`/resources?courseCode=${course.code}`)[0].id,
+  };
   const profile = { userId: 'browser-test', fullName: 'Browser QA Student', email: 'qa@sis.hust.edu.vn', role: 'ADMIN', isVerifiedStudent: true, karmaPoints: 10, skills: [], faculty: null, facultyId: null, anonymousHandle: 'qa-student', studentCode: '20260001' };
   let rejectWrites = false;
   let catalogMode = 'normal';
@@ -64,14 +68,13 @@ async function main() {
       if (allRoutes) {
         try { data = fixtureExports.demoRead(pathname.replace('/api/v1', '') + new URL(request.url).search); } catch { data = []; }
         if (pathname.endsWith('/identity/profile/me')) data = profile;
-        if (pathname.endsWith('/marketplace/items')) data = [{ id: 'qa-item', seller_id: 'qa-seller', title: 'QA textbook listing', description: 'Browser test fixture only', category: 'TEXTBOOK', price_vnd: 50000, is_free: false, condition: 'USED_GOOD', status: 'AVAILABLE', created_at: '2026-11-12T08:00:00Z', seller: { id: 'qa-seller', full_name: 'QA Seller', is_verified_student: true }, images: [] }];
-        if (pathname.endsWith('/marketplace/housing')) data = [{ id: 'qa-room', poster_id: 'qa-poster', listing_type: 'ROOMMATE_WANTED', title: 'QA housing listing', description: 'Browser test fixture only', address_district: 'QA district', distance_to_campus_km: 1, monthly_rent_vnd: 2000000, sleep_schedule: 'FLEXIBLE', smoking_allowed: false, cooking_allowed: true, gender_preference: 'ANY', status: 'OPEN', created_at: '2026-11-12T08:00:00Z', poster: { id: 'qa-poster', full_name: 'QA Poster', is_verified_student: true } }];
       }
       if (regressions) {
         if (pathname.endsWith('/identity/catalog') && catalogMode === 'empty') data = { faculties: [], courses: [] };
         if (pathname.endsWith('/communication/conversations')) data = ['A','B'].map(id => ({id, type:'DIRECT', created_at:'2026-11-12T08:00:00Z', last_message_at:'2026-11-12T08:00:00Z', participants:[{user_id:'peer-'+id,user:{id:'peer-'+id,full_name:'Peer '+id}}]}));
         if (pathname.endsWith('/A/messages') || pathname.endsWith('/B/messages')) { const id = pathname.split('/').at(-2); data = [{id:'msg-'+id, conversation_id:id, sender_id:'peer-'+id, message_type:'TEXT', content:'Private message '+id, created_at:'2026-11-12T08:00:00Z', sender:{full_name:'Peer '+id}}]; }
       }
+      if (pathname.endsWith('/communication/conversations/direct')) data = { id: 'demo-conversation', type: 'DIRECT' };
       const rejected = (regressions && (
         (catalogMode === 'error' && pathname.endsWith('/identity/catalog')) ||
         (catalogMode === 'hierarchy-error' && pathname.endsWith('/resources/hierarchy')) ||
@@ -96,7 +99,8 @@ async function main() {
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
-    if (!demoTest) await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
+    // Intercept API in every mode, including demo: accidental requests never hit a real DB.
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
     let authScript;
     if (!demoTest) authScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       if (location.origin === new URL(${JSON.stringify(baseUrl)}).origin && !localStorage.getItem('mxh_hssv_access_token')) {
@@ -117,12 +121,12 @@ async function main() {
       throw new Error(`Timed out: ${expression}`);
     };
     if (regressions) {
-      await require('./campus-ux-regressions.browser.cjs')({ send, evaluate, until, baseUrl, assert, artifacts, setCatalogMode: value => { catalogMode = value; } });
+      await require('./campus-ux-regressions.browser.cjs')({ send, evaluate, until, baseUrl, assert, artifacts, sample, setCatalogMode: value => { catalogMode = value; } });
       assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
       return;
     }
     if (allRoutes) {
-      const routes = ['/feed', '/feed/department', '/feed/course?code=IT3080', '/feed/posts/demo-post', '/course-reviews', '/course-reviews/IT3080', '/course-reviews/forum?courseCode=IT3080', '/resources?code=IT3080', '/resources/demo-document', '/study-groups?code=IT3080', '/study-groups/demo-group/workspace', '/marketplace', '/marketplace/housing', '/messenger?convId=demo-conversation', '/notifications', '/karma', '/profile', '/admin/moderation', '/login', '/register-edu', '/verify-otp'];
+      const routes = ['/feed', '/courses', '/feed/department', `/feed/course?code=${sample.courseCode}`, '/feed/posts/demo-post', '/course-reviews', `/course-reviews/${sample.courseCode}`, `/course-reviews/forum?courseCode=${sample.courseCode}`, `/resources?code=${sample.courseCode}`, '/resources/demo-document', `/study-groups?code=${sample.courseCode}`, '/study-groups/demo-group/workspace', '/marketplace', '/marketplace/housing/old-link', '/messenger?convId=demo-conversation', '/notifications', '/karma', '/profile', '/admin/moderation', '/login', '/register-edu', '/verify-otp'];
       for (const width of [1440, 390]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 810 });
         for (let index = 0; index < routes.length; index++) {
@@ -135,15 +139,35 @@ async function main() {
           const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
           writeFileSync(path.join(artifacts, `route-${index}-${width}.png`), Buffer.from(data, 'base64'));
           assert.ok(await evaluate(`document.querySelector('main,.campus-auth')?.getBoundingClientRect().width > 0`), route);
+          if (route.startsWith('/marketplace')) {
+            assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Tính năng đã ngừng hỗ trợ')`), true);
+          }
+          assert.equal(await evaluate(`!!document.querySelector('aside a[href^="/marketplace"]')`), false);
           console.log(`PASS route ${width}px ${route}`);
         }
       }
+      assert.equal(requestUrls.some(url => new URL(url).pathname.startsWith('/api/v1/marketplace')), false, 'Retired pages must not fetch listings');
       // Cross-page course scope and keyboard dialog regression.
-      await send('Page.navigate', { url: baseUrl + '/feed/course?code=IT3080' });
+      await send('Page.navigate', { url: baseUrl + `/feed/course?code=${sample.courseCode}` });
       await until(`!!document.querySelector('nav[data-campus-course-tabs]')`);
-      assert.equal(await evaluate(`document.querySelector('nav[data-campus-course-tabs] a[aria-current="page"]').textContent.includes('IT3080')`), true);
+      assert.equal(await evaluate(`document.querySelector('nav[data-campus-course-tabs] a[aria-current="page"]').textContent`), 'Thảo luận');
+      assert.equal(await evaluate(`(() => { const tabs = Array.from(document.querySelectorAll('nav[data-campus-course-tabs] a')); return tabs.length === 5 && tabs.every(tab => tab.getAttribute('href').includes(${JSON.stringify(sample.courseCode)})); })()`), true);
       await evaluate(`Array.from(document.querySelectorAll('nav[data-campus-course-tabs] a')).find(a => a.getAttribute('href').includes('/resources')).click()`);
-      await until(`location.pathname === '/resources' && location.search.includes('IT3080')`);
+      await until(`location.pathname === '/resources' && location.search.includes(${JSON.stringify(sample.courseCode)})`);
+      await send('Page.navigate', { url: baseUrl + '/study-groups/demo-group/workspace' });
+      await until(`Array.from(document.querySelectorAll('main button')).some(b => b.textContent.includes('Thành viên'))`);
+      await evaluate(`Array.from(document.querySelectorAll('main button')).find(b => b.textContent.includes('Thành viên')).click()`);
+      await until(`!!document.querySelector('[data-start-direct-message]')`);
+      rejectWrites = true;
+      await evaluate(`document.querySelector('[data-start-direct-message]').click()`);
+      await until(`document.querySelector('[role="alert"]')?.textContent.includes('QA write rejected')`);
+      assert.equal(await evaluate(`location.pathname`), '/study-groups/demo-group/workspace');
+      await until(`!document.querySelector('[data-start-direct-message]').disabled`);
+      rejectWrites = false;
+      await evaluate(`document.querySelector('[data-start-direct-message]').click()`);
+      await until(`location.pathname === '/messenger' && location.search === '?convId=demo-conversation'`);
+      assert.ok(requestUrls.some(url => url.endsWith('/communication/conversations/direct')));
+      console.log('PASS academic member DM handles failure/retry through existing REST service');
       await send('Page.navigate', { url: baseUrl + '/feed' });
       await until(`!!document.querySelector('button[data-campus-ask]')`);
       await evaluate(`document.querySelector('button[data-campus-ask]').focus(); document.querySelector('button[data-campus-ask]').click()`);
@@ -184,36 +208,28 @@ async function main() {
     }
     if (demoTest) {
       await send('Page.navigate', { url: `${baseUrl}/login` });
-      await until(`Array.from(document.querySelectorAll('button')).some(b => b.textContent.includes('Đăng nhập bằng Mail Trường'))`);
-      if (demoTest === 'demo-prod') {
-        assert.equal(await evaluate(`!!document.querySelector('#demo-code')`), false);
-        await evaluate(`sessionStorage.setItem('campus_dev_demo', 'active')`);
-        await send('Page.navigate', { url: `${baseUrl}/feed` });
-        await until(`location.pathname === '/login' && Array.from(document.querySelectorAll('button')).some(b => b.textContent.includes('Đăng nhập bằng Mail Trường'))`);
-        assert.equal(await evaluate(`!!document.querySelector('[data-demo-banner]')`), false);
-        console.log('PASS production hides demo access and rejects forged demo storage');
-        return;
-      }
-      await until(`!!document.querySelector('#demo-code')`);
-      const setCode = async code => evaluate(`(() => {
-        const input = document.querySelector('#demo-code');
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(code)});
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+      await until(`!!document.querySelector('#login-email')`);
+      const setLogin = async password => evaluate(`(() => {
+        for (const [id, value] of [['login-email', 'gakusei'], ['login-password', ${JSON.stringify(password)}]]) {
+          const input = document.getElementById(id);
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
       })()`);
-      await setCode('1111');
-      await evaluate(`document.querySelector('#demo-code').closest('form').requestSubmit()`);
-      await until(`!!document.querySelector('#demo-code-error')`);
+      await setLogin('1111');
+      await evaluate(`document.querySelector('#login-email').closest('form').requestSubmit()`);
+      await until(`!!document.querySelector('[role=alert]')`);
       assert.equal(await evaluate(`sessionStorage.getItem('campus_dev_demo')`), null);
       // The landing page loads the registration catalog before demo is active.
       const demoRequestStart = networkRequests.length;
-      await setCode('4444');
-      await evaluate(`document.querySelector('#demo-code').closest('form').requestSubmit()`);
+      await setLogin('4444');
+      await evaluate(`document.querySelector('#login-email').closest('form').requestSubmit()`);
       await until(`location.pathname === '/feed' && !!document.querySelector('#campus-main article')`);
       assert.equal(await evaluate(`localStorage.getItem('mxh_hssv_access_token')`), null);
       assert.equal(await evaluate(`localStorage.getItem('mxh_hssv_user')`), null);
       await until(`!!document.querySelector('button[aria-label="Upvote bài viết"]:disabled')`);
       console.log('PASS incorrect code rejected; 4444 enters demo with no real auth session');
-      const screens = ['/feed/posts/demo-post', '/feed/department', '/feed/course?code=IT3080', '/course-reviews', '/course-reviews/IT3080', '/course-reviews/forum', '/resources', '/resources/demo-document', '/study-groups', '/study-groups/demo-group/workspace', '/marketplace', '/marketplace/housing', '/messenger?convId=demo-conversation', '/notifications', '/karma'];
+      const screens = ['/feed/posts/demo-post', '/courses', '/feed/department', `/feed/course?code=${sample.courseCode}`, '/course-reviews', `/course-reviews/${sample.courseCode}`, `/course-reviews/forum?courseCode=${sample.courseCode}`, '/resources', '/resources/demo-document', '/study-groups', '/study-groups/demo-group/workspace', '/marketplace', '/marketplace/housing', '/messenger?convId=demo-conversation', '/notifications', '/karma'];
       for (const route of screens) {
         await send('Page.navigate', { url: `${baseUrl}${route}` });
         await until(route.includes('/posts/') ? `!!document.querySelector('main article')` : route.startsWith('/messenger') ? `document.querySelector('main')?.textContent.includes('Đây là tin nhắn minh họa')` : `!!document.querySelector('main h1')`);
@@ -224,23 +240,29 @@ async function main() {
         await until(`document.querySelector('main')?.textContent.includes('Trang này cần đăng nhập thật')`);
         console.log(`PASS demo restricts ${route}`);
       }
-      const writeResult = await evaluate(`(async () => {
+      if (demoTest !== 'demo-prod') {
+        const writeResult = await evaluate(`(async () => {
         const { apiRequest } = await import('/src/services/api.client.ts');
         try { await apiRequest('/feed/posts', { method: 'POST', body: '{}' }); return 'unexpected-success'; }
         catch (error) { return error.message; }
       })()`);
-      assert.match(writeResult, /đăng nhập thật/);
+        assert.match(writeResult, /đăng nhập thật/);
+      }
       assert.equal(networkRequests.slice(demoRequestStart).filter(request => /\/api\/v1\//.test(request.url)).length, 0, 'Demo must never contact backend');
-      await evaluate(`document.querySelector('[data-demo-banner] button').click()`);
-      await until(`location.pathname === '/login' && !!document.querySelector('#demo-code')`);
+      await send('Page.navigate', { url: `${baseUrl}/feed` });
+      await until(`!!document.querySelector('summary[aria-label="Tài khoản và chế độ ẩn danh"]')`);
+      await evaluate(`document.querySelector('summary[aria-label="Tài khoản và chế độ ẩn danh"]').click()`);
+      await evaluate(`Array.from(document.querySelectorAll('details button')).find(b => b.textContent === 'Đăng xuất').click()`);
+      await until(`location.pathname === '/login' && !!document.querySelector('#login-email')`);
       assert.equal(await evaluate(`sessionStorage.getItem('campus_dev_demo')`), null);
       console.log('PASS demo persists across navigation; writes blocked; zero backend requests; exit returns to login');
+      assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
       return;
     }
     await send('Page.navigate', { url: `${baseUrl}/feed` });
-    await until(`!!document.querySelector('#campus-main [data-campus-feed-filters]')`);
+    await until(`!!document.querySelector('#campus-main section[aria-label="Điều hướng và lọc bản tin"]')`);
     await until(`document.querySelector('header').textContent.includes('2')`);
-    const expected = ['/feed', '/feed/course', '/resources', '/study-groups', '/feed/department', '/course-reviews', '/course-reviews/forum', '/marketplace', '/marketplace/housing', '/messenger', '/notifications', '/karma', '/profile'];
+    const expected = ['/feed', '/courses', '/resources', '/study-groups', '/feed/department', '/messenger', '/notifications', '/karma', '/profile'];
     const hrefs = await evaluate(`Array.from(document.querySelectorAll('aside[aria-label="Điều hướng chính"] a'), a => a.getAttribute('href'))`);
     expected.forEach(href => assert.ok(hrefs.includes(href), href));
     assert.ok(!hrefs.includes('/admin/moderation'), 'Student must not see admin entry');
@@ -248,12 +270,13 @@ async function main() {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       const state = await evaluate(`(() => {
         const visible = selector => getComputedStyle(document.querySelector(selector)).display !== 'none';
-        return { overflow: document.documentElement.scrollWidth > innerWidth, sidebar: visible('aside[aria-label="Điều hướng chính"]'), mobile: visible('nav[aria-label="Điều hướng điện thoại"]'), rail: visible('aside[aria-label="Thông tin liên quan"]') };
+        return { overflow: document.documentElement.scrollWidth > innerWidth, sidebar: visible('aside[aria-label="Điều hướng chính"]'), mobile: visible('nav[aria-label="Điều hướng điện thoại"]'), rail: !!document.querySelector('aside[aria-label="Thông tin liên quan"]') };
       })()`);
       assert.equal(state.overflow, false, `Horizontal overflow at ${width}px`);
       assert.equal(state.sidebar, width > 810, `Sidebar at ${width}px`);
       assert.equal(state.mobile, width <= 810, `Mobile nav at ${width}px`);
-      assert.equal(state.rail, width > 1120, `Context rail at ${width}px`);
+      // UX v2 uses grouped navigation and a single content column, not the old context rail.
+      assert.equal(state.rail, false, `Obsolete context rail at ${width}px`);
       if (width === 1440 || width === 390) {
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(path.join(artifacts, `feed-${width}.png`), Buffer.from(data, 'base64'));
@@ -289,6 +312,7 @@ async function main() {
     assert.equal(await evaluate(`localStorage.getItem('mxh_hssv_access_token')`), null);
     console.log('PASS admin navigation visibility and existing logout flow');
     assert.ok(requestUrls.some(url => url.includes('/feed')));
+    assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
     console.log(`Screenshots: ${artifacts}`);
   } finally {
     await send('Browser.close', {}, undefined).catch(() => {});

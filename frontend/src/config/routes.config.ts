@@ -12,28 +12,24 @@ export const APP_ROUTES = {
   COURSE_FEED: '/feed/course',
   POST_DETAIL: '/feed/posts/:postId',
 
-  // Module 3: Study Group & Team Matching
+  // M4: Study Groups & Collaboration
   STUDY_GROUPS: '/study-groups',
   GROUP_WORKSPACE: '/study-groups/:groupId/workspace',
 
-  // Module 4: Course Review & Peer Q&A
+  // M2: Academic Community (existing review URLs retained)
   COURSE_REVIEWS: '/course-reviews',
   COURSE_REVIEW_DETAIL: '/course-reviews/:courseCode',
   SUBJECT_QA_FORUM: '/course-reviews/forum',
 
-  // Module 5: Resource Hub
+  // M3: Academic Resource Hub
   RESOURCE_HUB: '/resources',
   RESOURCE_DETAIL: '/resources/:docId',
 
-  // Module 6: Campus Marketplace & Housing
-  MARKETPLACE_ITEMS: '/marketplace',
-  HOUSING_FINDER: '/marketplace/housing',
-
-  // Module 7: Realtime Communication
+  // M4 messaging and shared notifications
   MESSENGER: '/messenger',
   NOTIFICATIONS: '/notifications',
 
-  // Module 8: Moderation & Reputation System
+  // M5: Administration & Moderation
   ACADEMIC_KARMA: '/karma',
   MODERATION_DASHBOARD: '/admin/moderation',
 } as const;

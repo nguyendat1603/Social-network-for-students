@@ -1,5 +1,7 @@
 # Campus Social UX v2 — tiến độ migration
 
+> **Nhật ký lịch sử.** Giữ visual direction, nhưng test results/8-module/demo-development-only và Marketplace bên dưới không là hiện trạng mới. Đọc [PROJECT_SPEC](../docs/PROJECT_SPEC.md), [IMPLEMENTATION_STATUS](../docs/IMPLEMENTATION_STATUS.md), [TEAM_ASSIGNMENT](../docs/TEAM_ASSIGNMENT.md).
+
 ## Sửa lỗi sau independent review (2026-11-16)
 
 - Messenger: URL là nguồn chọn hội thoại; gắn kết quả tin nhắn với ID hội thoại, chặn request cũ và refresh sau gửi ở hội thoại đã rời. Panel được mount theo ID để kết quả gửi cũ không xóa bản nháp của hội thoại mới.

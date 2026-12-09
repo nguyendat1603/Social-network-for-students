@@ -1,5 +1,7 @@
 # Vercel frontend
 
+> Phạm vi chính thức: [PROJECT_SPEC](PROJECT_SPEC.md), [SHARED_CONTRACTS](SHARED_CONTRACTS.md). URL/Git connection/deployment bên dưới là ghi nhận lịch sử, chưa xác minh lại cloud. Preview demo không là real authentication; không tự deploy hoặc merge chỉ theo hướng dẫn này.
+
 - Project: `campus-social-students` (scope `minhayes-projects`).
 - Production: https://campus-social-students.vercel.app
 - Project root: repository root; build output: `frontend/dist`.
