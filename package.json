@@ -16,3 +16,4 @@
     "test:baseline": "npm --prefix frontend test && npm --prefix backend run test:baseline && npm run test:demo && npm run test:navigation"
   }
 }
+//upd
