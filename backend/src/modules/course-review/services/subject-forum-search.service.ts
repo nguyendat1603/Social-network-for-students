@@ -18,12 +18,22 @@ export class SubjectForumSearchService {
 
     let courseId = query.courseId;
     if (!courseId && query.courseCode) {
-      const { data: c } = await supabase
-        .from('courses')
-        .select('id')
-        .eq('code', query.courseCode.toUpperCase().trim())
-        .maybeSingle();
-      courseId = c?.id;
+      const normalizedCode = query.courseCode.toUpperCase().trim();
+      if (normalizedCode) {
+        const { data: c } = await supabase
+          .from('courses')
+          .select('id')
+          .eq('code', normalizedCode)
+          .maybeSingle();
+        if (!c?.id) {
+          throw new AppError(
+            'Không tìm thấy học phần tương ứng.',
+            404,
+            'COURSE_NOT_FOUND'
+          );
+        }
+        courseId = c.id;
+      }
     }
 
     let taggedPostIds: string[] = [];
@@ -63,10 +73,15 @@ export class SubjectForumSearchService {
     }
 
     if (query.q && query.q.trim()) {
-      const keyword = query.q.trim();
-      dbQuery = dbQuery.or(
-        `title.ilike.%${keyword}%,content_body.ilike.%${keyword}%`
-      );
+      const keyword = query.q
+        .trim()
+        .replace(/[,()]/g, ' ')
+        .replace(/[\\%_]/g, '\\$&');
+      if (keyword.trim()) {
+        dbQuery = dbQuery.or(
+          `title.ilike.%${keyword}%,content_body.ilike.%${keyword}%`
+        );
+      }
     }
 
     const { data, error, count } = await dbQuery
