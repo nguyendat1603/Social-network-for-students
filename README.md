@@ -77,7 +77,7 @@ npm run build:backend
 npm run test:baseline
 git diff --check
 ```
-//check lai pha 
+//check lai p
 `test:baseline` gồm test FE, regression API Marketplace/identity không dùng DB, và demo/navigation. Browser fixture dùng Chrome/Node 22, không gửi request tới DB; hướng dẫn trong [checklist](docs/ACCEPTANCE_CHECKLIST.md). Suite PostgreSQL M1 là opt-in riêng.
 
 ## Làm việc nhóm
