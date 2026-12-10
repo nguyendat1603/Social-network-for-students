@@ -4,6 +4,7 @@ import { resourceHubService } from './resource-hub.service';
 import { DocumentType } from './resource-hub.types';
 import {
   documentVoteSchema,
+  updateDocumentSchema,
   uploadDocumentSchema,
 } from './resource-hub.validation';
 
@@ -43,6 +44,25 @@ export class ResourceHubController {
     }
   }
 
+  async listMyResources(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const page = req.query.page ? Number(req.query.page) : 1;
+      const limit = req.query.limit ? Number(req.query.limit) : 20;
+      const result = await resourceHubService.listMyResources(
+        req.user!.userId,
+        page,
+        limit
+      );
+      sendSuccess(res, result.items, result.meta);
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async uploadResource(
     req: Request,
     res: Response,
@@ -69,6 +89,42 @@ export class ResourceHubController {
       const docId = String(req.params.docId);
       const doc = await resourceHubService.getResourceDetail(docId);
       sendSuccess(res, doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async updateOwnedResource(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const docId = String(req.params.docId);
+      const input = updateDocumentSchema.parse(req.body);
+      const updated = await resourceHubService.updateOwnedResource(
+        docId,
+        req.user!.userId,
+        input
+      );
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async deleteOwnedResource(
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const docId = String(req.params.docId);
+      const result = await resourceHubService.deleteOwnedResource(
+        docId,
+        req.user!.userId
+      );
+      sendSuccess(res, result);
     } catch (err) {
       next(err);
     }

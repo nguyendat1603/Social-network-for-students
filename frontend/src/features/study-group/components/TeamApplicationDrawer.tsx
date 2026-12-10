@@ -104,7 +104,7 @@ export const TeamApplicationDrawer: React.FC<TeamApplicationDrawerProps> = ({
             {group.group_name}
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Mục tiêu điểm: <strong>{group.target_grade}</strong> • Hồ sơ học thuật (MSSV, Khóa, Kỹ năng) của bạn sẽ tự động đính kèm cho Nhóm trưởng xem xét.
+            Mục tiêu điểm: <strong>{group.target_grade}</strong> • Hồ sơ học thuật công khai (Khóa, Chuyên ngành, Kỹ năng) của bạn sẽ được đính kèm cho Nhóm trưởng xem xét.
           </div>
         </div>
 

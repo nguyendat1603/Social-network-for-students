@@ -1,32 +1,48 @@
 import { supabase } from '../../../database';
 import { sha256Hash } from '../../../common/utils/hash.util';
 import { AppError } from '../../../common/utils/response.util';
-import { academicKarmaService } from '../../moderation/services/academic-karma.service';
+import { isSafeHttpUrl } from '../resource-hub.validation';
 
 export class PdfPreviewService {
+  /**
+   * Computes a deterministic metadata fingerprint for URL-first resource entries.
+   * Note: This hashes link metadata (URL/filename), NOT external file bytes.
+   */
   computeDocumentSha256(
     explicitHash: string | undefined,
     fileUrl: string,
     fileName: string,
     fileSize: number
   ): string {
-    if (explicitHash && explicitHash.trim().length === 64) {
+    if (explicitHash && /^[a-fA-F0-9]{64}$/.test(explicitHash.trim())) {
       return explicitHash.trim().toLowerCase();
     }
-    return sha256Hash(`${fileUrl.trim()}|${fileName.trim()}|${fileSize}`);
+    return sha256Hash(
+      `${fileUrl.trim().toLowerCase()}|${fileName.trim().toLowerCase()}|${fileSize || 0}`
+    );
   }
 
   /**
-   * Checks daily download quota based on the student's Karma tier
-   * and records the download if permitted.
+   * Records a download/access event for a PUBLISHED external-URL resource.
+   * Per M3.4 contract: NO Karma download quota or tier gate is enforced.
    */
   async authorizeAndRecordDownload(documentId: string, userId: string) {
-    const { data: doc } = await supabase
+    const { data: doc, error: docError } = await supabase
       .from('documents')
-      .select('*')
+      .select(
+        'id, uploader_id, title, file_name, file_url, preview_url, download_count, status'
+      )
       .eq('id', documentId)
       .eq('status', 'PUBLISHED')
       .maybeSingle();
+
+    if (docError) {
+      throw new AppError(
+        'Không thể kiểm tra thông tin tài liệu.',
+        500,
+        'DOCUMENT_DOWNLOAD_ERROR'
+      );
+    }
 
     if (!doc) {
       throw new AppError(
@@ -36,8 +52,16 @@ export class PdfPreviewService {
       );
     }
 
-    // Uploader or repeat downloader of the same file does not consume daily quota
-    const { data: alreadyDownloaded } = await supabase
+    if (!isSafeHttpUrl(doc.file_url)) {
+      throw new AppError(
+        'Liên kết tài liệu không hợp lệ hoặc không an toàn.',
+        400,
+        'INVALID_RESOURCE_URL'
+      );
+    }
+
+    // Record download event once per non-uploader student to keep counters accurate
+    const { data: alreadyDownloaded, error: checkError } = await supabase
       .from('document_downloads')
       .select('id')
       .eq('document_id', documentId)
@@ -45,61 +69,61 @@ export class PdfPreviewService {
       .limit(1)
       .maybeSingle();
 
+    if (checkError) {
+      throw new AppError(
+        'Không thể kiểm tra lịch sử tải tài liệu.',
+        500,
+        'DOCUMENT_DOWNLOAD_ERROR'
+      );
+    }
+
+    let downloadCount = doc.download_count || 0;
+
     if (doc.uploader_id !== userId && !alreadyDownloaded) {
-      const { data: user } = await supabase
-        .from('users')
-        .select('karma_points')
-        .eq('id', userId)
-        .maybeSingle();
+      const { error: insertError } = await supabase
+        .from('document_downloads')
+        .insert({
+          document_id: documentId,
+          user_id: userId,
+        });
 
-      const karma = user?.karma_points ?? 0;
-      const tier = academicKarmaService.getTierForKarma(karma);
-
-      if (tier.dailyDownloadLimit !== null) {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-
-        const { count } = await supabase
-          .from('document_downloads')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId)
-          .gte('downloaded_at', startOfDay.toISOString());
-
-        if ((count || 0) >= tier.dailyDownloadLimit) {
-          throw new AppError(
-            `Bạn đã dùng hết ${tier.dailyDownloadLimit} lượt tải tài liệu trong ngày (Bậc hiện tại: ${tier.badgeLabel}, ${karma} Karma). Hãy chia sẻ tài liệu hoặc trả lời câu hỏi đạt >= 50 Karma để mở khóa tải không giới hạn!`,
-            429,
-            'DAILY_DOWNLOAD_LIMIT_REACHED',
-            {
-              dailyLimit: tier.dailyDownloadLimit,
-              currentKarma: karma,
-              unlockUnlimitedAtKarma: 50,
-            }
-          );
-        }
+      if (insertError) {
+        throw new AppError(
+          'Không thể ghi nhận lượt mở tài liệu.',
+          500,
+          'DOCUMENT_DOWNLOAD_ERROR'
+        );
       }
 
-      await supabase.from('document_downloads').insert({
-        document_id: documentId,
-        user_id: userId,
-      });
+      const { count } = await supabase
+        .from('document_downloads')
+        .select('id', { count: 'exact', head: true })
+        .eq('document_id', documentId);
+
+      downloadCount =
+        typeof count === 'number'
+          ? Math.max(count, (doc.download_count || 0) + 1)
+          : (doc.download_count || 0) + 1;
 
       await supabase
         .from('documents')
-        .update({ download_count: (doc.download_count || 0) + 1 })
+        .update({ download_count: downloadCount })
         .eq('id', documentId);
     }
+
+    const safePreviewUrl =
+      doc.preview_url && isSafeHttpUrl(doc.preview_url)
+        ? doc.preview_url
+        : doc.file_url;
 
     return {
       documentId: doc.id,
       title: doc.title,
       fileName: doc.file_name,
       downloadUrl: doc.file_url,
-      previewUrl: doc.preview_url || doc.file_url,
-      downloadCount:
-        doc.uploader_id !== userId && !alreadyDownloaded
-          ? (doc.download_count || 0) + 1
-          : doc.download_count || 0,
+      previewUrl: safePreviewUrl,
+      downloadCount,
+      isExternalHost: true,
     };
   }
 }

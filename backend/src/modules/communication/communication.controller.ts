@@ -32,9 +32,17 @@ export class CommunicationController {
     try {
       const userId = req.user!.userId;
       const conversationId = String(req.params.conversationId);
-      const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : undefined;
-      const messages = await communicationService.listMessages(conversationId, userId, cursor);
-      sendSuccess(res, messages);
+      const cursor = typeof req.query.cursor === 'string' && req.query.cursor.trim()
+        ? req.query.cursor.trim()
+        : undefined;
+      const limit = req.query.limit ? Number(req.query.limit) : undefined;
+      const result = await communicationService.listMessages(
+        conversationId,
+        userId,
+        cursor,
+        limit
+      );
+      sendSuccess(res, result.items, result.meta);
     } catch (error) {
       next(error);
     }
@@ -55,7 +63,9 @@ export class CommunicationController {
   async listNotifications(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.userId;
-      const result = await communicationService.listNotifications(userId);
+      const limit = req.query.limit ? Number(req.query.limit) : undefined;
+      const page = req.query.page ? Number(req.query.page) : undefined;
+      const result = await communicationService.listNotifications(userId, limit, page);
       sendSuccess(res, result);
     } catch (error) {
       next(error);
@@ -66,7 +76,9 @@ export class CommunicationController {
     try {
       const userId = req.user!.userId;
       const notificationId =
-        typeof req.body?.notificationId === 'string' ? req.body.notificationId : undefined;
+        typeof req.body?.notificationId === 'string' && req.body.notificationId.trim()
+          ? req.body.notificationId.trim()
+          : undefined;
       const result = await communicationService.markNotificationsRead(userId, notificationId);
       sendSuccess(res, result);
     } catch (error) {

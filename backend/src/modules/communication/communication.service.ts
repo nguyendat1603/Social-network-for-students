@@ -16,16 +16,21 @@ export class CommunicationService {
     );
   }
 
-  async listMessages(conversationId: string, userId: string, cursor?: string) {
-    return communicationRepository.listMessages(conversationId, userId, cursor);
+  async listMessages(
+    conversationId: string,
+    userId: string,
+    cursor?: string,
+    limit?: number
+  ) {
+    return communicationRepository.listMessages(conversationId, userId, cursor, limit);
   }
 
   async sendMessage(conversationId: string, userId: string, dto: SendMessageDTO) {
     return communicationRepository.createMessage(conversationId, userId, dto);
   }
 
-  async listNotifications(userId: string) {
-    return realtimeNotificationService.listNotifications(userId);
+  async listNotifications(userId: string, limit?: number, page?: number) {
+    return realtimeNotificationService.listNotifications(userId, limit, page);
   }
 
   async markNotificationsRead(userId: string, notificationId?: string) {

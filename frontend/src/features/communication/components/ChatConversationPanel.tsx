@@ -10,6 +10,10 @@ interface ChatConversationPanelProps {
   conversation: ConversationItem | null;
   messages: ChatMessageItem[];
   currentUserId?: string;
+  hasMoreOlder?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => Promise<void>;
+  onRefresh?: () => Promise<void>;
   onSendMessage: (payload: {
     content?: string;
     fileUrl?: string;
@@ -17,15 +21,29 @@ interface ChatConversationPanelProps {
   }) => Promise<void>;
 }
 
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   conversation,
   messages,
   currentUserId,
+  hasMoreOlder = false,
+  loadingOlder = false,
+  onLoadOlder,
+  onRefresh,
   onSendMessage,
 }) => {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   if (!conversation) {
     return (
@@ -107,21 +125,48 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
           </div>
         </div>
 
-        {conversation.study_group_id && (
-          <Link
-            to={`/study-groups/${conversation.study_group_id}/workspace`}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 9,
-              background: 'var(--color-highlight-yellow)',
-              color: 'var(--color-charcoal-ink)',
-              fontSize: 12,
-              fontWeight: 600,
-            }}
-          >
-            🛠️ Mở Group Workspace →
-          </Link>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {onRefresh && (
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                try {
+                  await onRefresh();
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
+              style={{
+                padding: '6px 10px',
+                borderRadius: 9,
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)',
+                fontSize: 12,
+                cursor: refreshing ? 'wait' : 'pointer',
+              }}
+            >
+              {refreshing ? 'Đang tải...' : '↻ Làm mới'}
+            </button>
+          )}
+          {conversation.study_group_id && (
+            <Link
+              to={`/study-groups/${conversation.study_group_id}/workspace`}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 9,
+                background: 'var(--color-highlight-yellow)',
+                color: 'var(--color-charcoal-ink)',
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              🛠️ Mở Group Workspace →
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Messages */}
@@ -135,6 +180,27 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
           gap: 10,
         }}
       >
+        {hasMoreOlder && onLoadOlder && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
+            <button
+              type="button"
+              disabled={loadingOlder}
+              onClick={() => void onLoadOlder()}
+              style={{
+                padding: '6px 14px',
+                borderRadius: 999,
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: loadingOlder ? 'wait' : 'pointer',
+              }}
+            >
+              {loadingOlder ? 'Đang tải tin nhắn cũ...' : '↑ Tải tin nhắn cũ hơn'}
+            </button>
+          </div>
+        )}
         {messages.map((msg) => {
           const isMine = msg.sender_id === currentUserId;
           if (msg.message_type === 'SYSTEM') {
@@ -183,19 +249,21 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                 </div>
               )}
               {msg.content && <div style={{ fontSize: 13 }}>{msg.content}</div>}
-              {msg.file_url && (
+              {msg.file_url && isSafeHttpUrl(msg.file_url) && (
                 <a
                   href={msg.file_url}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   style={{
                     display: 'inline-block',
                     marginTop: 6,
                     padding: '5px 10px',
                     borderRadius: 9,
-                    background: 'var(--bg-elevated)',
-                    color: '#bfdbfe',
+                    background: isMine ? 'rgba(255, 255, 255, 0.18)' : 'var(--bg-secondary)',
+                    color: isMine ? '#ffffff' : 'var(--brand-primary)',
+                    border: isMine ? '1px solid rgba(255, 255, 255, 0.35)' : '1px solid var(--border-color)',
                     fontSize: 12,
+                    fontWeight: 600,
                   }}
                 >
                   📎 {msg.file_name || 'Mở tệp đính kèm'} ↗

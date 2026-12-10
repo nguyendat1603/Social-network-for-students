@@ -42,6 +42,12 @@ export interface StudyGroupItem {
   my_application_status?: ApplicationStatus | null;
 }
 
+export interface StudyGroupPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+}
+
 export interface GroupMemberItem {
   group_id: string;
   user_id: string;
@@ -55,10 +61,11 @@ export interface GroupMemberItem {
     karma_points?: number;
     is_verified_student?: boolean;
     academic_profile?: {
-      student_id?: string;
-      cohort?: string;
-      major?: string;
-      bio?: string;
+      student_id?: string | null;
+      student_code?: string | null;
+      cohort?: string | null;
+      major?: string | null;
+      bio?: string | null;
     };
     skills?: Array<{
       id: string;
@@ -86,10 +93,11 @@ export interface GroupApplicationItem {
     karma_points?: number;
     is_verified_student?: boolean;
     academic_profile?: {
-      student_id?: string;
-      cohort?: string;
-      major?: string;
-      career_goal?: string;
+      student_id?: string | null;
+      student_code?: string | null;
+      cohort?: string | null;
+      major?: string | null;
+      career_goal?: string | null;
     };
     skills?: Array<{
       id: string;
@@ -107,6 +115,7 @@ export interface KanbanTaskItem {
   status: KanbanTaskStatus;
   assignee_id?: string | null;
   due_date?: string | null;
+  completed_at?: string | null;
   position_order: number;
   created_at: string;
   assignee?: {
@@ -120,8 +129,10 @@ export interface GroupDocumentItem {
   id: string;
   group_id: string;
   uploaded_by: string;
+  uploader_id?: string;
   title: string;
   file_url: string;
+  file_name?: string;
   file_size_bytes?: number | null;
   created_at: string;
   uploader?: {

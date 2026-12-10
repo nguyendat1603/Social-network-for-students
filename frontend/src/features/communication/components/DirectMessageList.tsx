@@ -19,7 +19,7 @@ export const DirectMessageList: React.FC<DirectMessageListProps> = ({
   if (directConvs.length === 0) {
     return (
       <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px 4px' }}>
-        Chưa có tin nhắn 1-1 nào. Bạn có thể bấm "Nhắn tin người bán/người đăng" từ Chợ Sinh viên hoặc Nhóm đồ án.
+        Chưa có tin nhắn 1-1 nào. Bạn có thể bắt đầu trao đổi trực tiếp với bạn học từ Nhóm đồ án hoặc bài viết học thuật.
       </div>
     );
   }
