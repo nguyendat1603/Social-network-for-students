@@ -19,11 +19,11 @@ export class VoteEngagementService {
 
     const { data: target, error: targetErr } = await supabase
       .from(tableName)
-      .select('id, author_id, upvote_count, downvote_count, helpful_count')
+      .select('id, author_id, status, upvote_count, downvote_count, helpful_count')
       .eq('id', params.targetId)
       .maybeSingle();
 
-    if (targetErr || !target) {
+    if (targetErr || !target || target.status !== 'PUBLISHED') {
       throw new AppError(
         'Không tìm thấy nội dung cần bình chọn.',
         404,
@@ -64,6 +64,17 @@ export class VoteEngagementService {
           .eq('id', existingVote.id);
         adjustCounter(existingVote.vote_type as VoteType, -1);
         adjustCounter(params.voteType, 1);
+
+        if (params.voteType === 'UPVOTE' || params.voteType === 'HELPFUL') {
+          await academicKarmaService.recordKarmaTransaction({
+            userId: target.author_id,
+            actorUserId: params.userId,
+            actionType: 'POST_OR_COMMENT_UPVOTED',
+            pointsDelta: KARMA_RULES.POST_OR_COMMENT_UPVOTED,
+            referenceType: params.targetType,
+            referenceId: params.targetId,
+          });
+        }
       }
     } else {
       await supabase.from('votes').insert({
