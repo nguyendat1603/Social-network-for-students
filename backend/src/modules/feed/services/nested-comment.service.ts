@@ -19,22 +19,22 @@ export class NestedCommentService {
   ) {
     const { data: post } = await supabase
       .from('posts')
-      .select('id, title, author_id, comment_count')
+      .select('id, title, author_id, comment_count, status')
       .eq('id', postId)
       .maybeSingle();
 
-    if (!post) {
+    if (!post || post.status !== 'PUBLISHED') {
       throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
     }
 
     if (input.parentCommentId) {
       const { data: parent } = await supabase
         .from('comments')
-        .select('id, post_id')
+        .select('id, post_id, status')
         .eq('id', input.parentCommentId)
         .maybeSingle();
 
-      if (!parent || parent.post_id !== postId) {
+      if (!parent || parent.post_id !== postId || parent.status !== 'PUBLISHED') {
         throw new AppError(
           'Bình luận gốc không hợp lệ.',
           400,
@@ -154,11 +154,11 @@ export class NestedCommentService {
   ) {
     const { data: post } = await supabase
       .from('posts')
-      .select('id, author_id, is_anonymous, post_type, accepted_comment_id')
+      .select('id, author_id, is_anonymous, post_type, accepted_comment_id, status')
       .eq('id', postId)
       .maybeSingle();
 
-    if (!post) {
+    if (!post || post.status !== 'PUBLISHED') {
       throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
     }
 
@@ -180,11 +180,11 @@ export class NestedCommentService {
 
     const { data: comment } = await supabase
       .from('comments')
-      .select('id, post_id, author_id')
+      .select('id, post_id, author_id, status')
       .eq('id', commentId)
       .maybeSingle();
 
-    if (!comment || comment.post_id !== postId) {
+    if (!comment || comment.post_id !== postId || comment.status !== 'PUBLISHED') {
       throw new AppError(
         'Bình luận không thuộc bài đăng này.',
         404,
