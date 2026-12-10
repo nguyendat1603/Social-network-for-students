@@ -19,8 +19,18 @@ export class FeedRepository {
 
     let resolvedCourseId = filter.courseId;
     if (!resolvedCourseId && filter.courseCode) {
-      resolvedCourseId =
-        (await this.findCourseIdByCode(filter.courseCode)) || undefined;
+      const normalizedCode = filter.courseCode.trim();
+      if (normalizedCode) {
+        const foundCourseId = await this.findCourseIdByCode(normalizedCode);
+        if (!foundCourseId) {
+          throw new AppError(
+            'Không tìm thấy học phần tương ứng.',
+            404,
+            'COURSE_NOT_FOUND'
+          );
+        }
+        resolvedCourseId = foundCourseId;
+      }
     }
 
     let taggedPostIds: string[] = [];
@@ -82,10 +92,15 @@ export class FeedRepository {
     }
 
     if (filter.q && filter.q.trim()) {
-      const keyword = filter.q.trim();
-      query = query.or(
-        `title.ilike.%${keyword}%,content_body.ilike.%${keyword}%`
-      );
+      const keyword = filter.q
+        .trim()
+        .replace(/[,()]/g, ' ')
+        .replace(/[\\%_]/g, '\\$&');
+      if (keyword.trim()) {
+        query = query.or(
+          `title.ilike.%${keyword}%,content_body.ilike.%${keyword}%`
+        );
+      }
     }
 
     const { data, error, count } = await query.range(
