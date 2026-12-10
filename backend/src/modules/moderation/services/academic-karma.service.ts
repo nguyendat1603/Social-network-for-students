@@ -33,21 +33,44 @@ export class AcademicKarmaService {
     });
 
     if (ledgerError) {
-      // Unique constraint violation means this exact reward was already granted
-      return;
+      // Unique constraint violation (PostgreSQL 23505) means this one-time reward was already granted
+      if (ledgerError.code === '23505') {
+        return;
+      }
+      throw new AppError(
+        'Không thể ghi nhận giao dịch điểm Karma.',
+        500,
+        'KARMA_LEDGER_ERROR'
+      );
     }
 
-    const { data: user } = await supabase
+    const { data: user, error: userFetchError } = await supabase
       .from('users')
       .select('karma_points')
       .eq('id', params.userId)
       .maybeSingle();
 
+    if (userFetchError) {
+      throw new AppError(
+        'Không thể đọc điểm Karma hiện tại của người dùng.',
+        500,
+        'KARMA_USER_FETCH_ERROR'
+      );
+    }
+
     if (user) {
-      await supabase
+      const { error: userUpdateError } = await supabase
         .from('users')
         .update({ karma_points: (user.karma_points || 0) + params.pointsDelta })
         .eq('id', params.userId);
+
+      if (userUpdateError) {
+        throw new AppError(
+          'Không thể cập nhật tổng điểm Karma của người dùng.',
+          500,
+          'KARMA_USER_UPDATE_ERROR'
+        );
+      }
     }
   }
 
