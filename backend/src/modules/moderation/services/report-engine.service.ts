@@ -306,6 +306,51 @@ export class ReportEngineService {
           };
         }
 
+        case 'COURSE_REVIEW': {
+          const { data } = await supabase
+            .from('course_reviews')
+            .select(
+              `
+              semester,
+              content_body,
+              is_anonymous,
+              status,
+              author:users!course_reviews_author_id_fkey(
+                id,
+                email,
+                karma_points,
+                academic_profile:academic_profiles(full_name, student_code)
+              )
+            `
+            )
+            .eq('id', targetId)
+            .maybeSingle();
+
+          if (!data) return null;
+          const author: any = data.author;
+          const profile = Array.isArray(author?.academic_profile)
+            ? author.academic_profile[0]
+            : author?.academic_profile;
+
+          return {
+            title: `Đánh giá học phần (${data.semester || 'N/A'})`,
+            content: data.content_body,
+            is_anonymous: data.is_anonymous,
+            status: data.status,
+            author_id: author?.id,
+            author_name: profile?.full_name || null,
+            real_author: author
+              ? {
+                  id: author.id,
+                  full_name: profile?.full_name || null,
+                  email: author.email,
+                  student_code: profile?.student_code || null,
+                  karma_points: author.karma_points,
+                }
+              : null,
+          };
+        }
+
         default:
           return null;
       }
@@ -419,7 +464,7 @@ export class ReportEngineService {
         await supabase.from('comments').update({ status: 'PUBLISHED' }).eq('id', targetId);
         break;
       case 'DOCUMENT':
-        await supabase.from('documents').update({ status: 'APPROVED' }).eq('id', targetId);
+        await supabase.from('documents').update({ status: 'PUBLISHED' }).eq('id', targetId);
         break;
       case 'COURSE_REVIEW':
         await supabase.from('course_reviews').update({ status: 'PUBLISHED' }).eq('id', targetId);
@@ -430,16 +475,16 @@ export class ReportEngineService {
   private async deleteTargetContent(targetType: string, targetId: string) {
     switch (targetType) {
       case 'POST':
-        await supabase.from('posts').delete().eq('id', targetId);
+        await supabase.from('posts').update({ status: 'DELETED' }).eq('id', targetId);
         break;
       case 'COMMENT':
-        await supabase.from('comments').delete().eq('id', targetId);
+        await supabase.from('comments').update({ status: 'DELETED' }).eq('id', targetId);
         break;
       case 'DOCUMENT':
-        await supabase.from('documents').delete().eq('id', targetId);
+        await supabase.from('documents').update({ status: 'DELETED' }).eq('id', targetId);
         break;
       case 'COURSE_REVIEW':
-        await supabase.from('course_reviews').delete().eq('id', targetId);
+        await supabase.from('course_reviews').update({ status: 'DELETED' }).eq('id', targetId);
         break;
     }
   }
