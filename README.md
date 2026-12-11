@@ -80,6 +80,8 @@ git diff --check
 //check lai p
 `test:baseline` gồm test FE, regression API Marketplace/identity không dùng DB, và demo/navigation. Browser fixture dùng Chrome/Node 22, không gửi request tới DB; hướng dẫn trong [checklist](docs/ACCEPTANCE_CHECKLIST.md). Suite PostgreSQL M1 là opt-in riêng.
 
+[Hướng dẫn M2](docs/M2_COMMUNITY_SETUP.md) có môi trường nghiệm thu Windows tách biệt, tài khoản synthetic và lệnh test PostgreSQL/Chrome thực.
+
 ## Làm việc nhóm
 
 Owner duyệt và merge `chore/shared-development-baseline` trước. Hai developer bắt đầu từ **cùng merge SHA trên main**, dùng nhánh riêng theo [TEAM_ASSIGNMENT](docs/TEAM_ASSIGNMENT.md). Không dùng local main cũ `fcf62c2`. Không commit/push/merge tự động bằng agent khi task chưa cho phép.

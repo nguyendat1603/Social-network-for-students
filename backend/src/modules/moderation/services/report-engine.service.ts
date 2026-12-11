@@ -11,13 +11,40 @@ import {
 import { autoModerationService } from './auto-moderation.service';
 import { academicKarmaService } from './academic-karma.service';
 import { realtimeNotificationService } from '../../communication/services/realtime-notification.service';
-import { isRetiredContentTarget } from '../../../common/constants/moderation-thresholds.constant';
+import { isRetiredContentTarget, MODERATION_THRESHOLDS } from '../../../common/constants/moderation-thresholds.constant';
+import { communityRpc } from '../../feed/feed.repository';
+import { uuidSchema } from '../../feed/feed.validation';
+
+const communityTarget = (type: string) => ['POST', 'COMMENT', 'COURSE_REVIEW'].includes(type);
+type ModerationResult = {
+  resolvedCount: number; actionTaken: string; action: object | null; recipient: string | null; karmaDelta: number;
+};
+async function sendModerationNotice(recipientId: string, actorId: string | null, title: string, body: string) {
+  try {
+    await realtimeNotificationService.dispatchNotification({ recipientId, actorId, title, body,
+      type: 'POST_REPLY', referenceUrl: '/profile' });
+  } catch {
+    console.warn('[academic-community] moderation notification dispatch failed');
+  }
+}
 
 export class ReportEngineService {
   /**
    * Submits a violation report from a student on any supported content.
    */
   async submitReport(reporterId: string, dto: SubmitReportDTO) {
+    if (communityTarget(dto.targetType)) {
+      const { recipient, ...result } = await communityRpc<{
+        report: object; autoHidden: boolean; currentReportCount: number; recipient: string | null;
+      }>('m2_submit_report', {
+        p_actor: reporterId, p_type: dto.targetType, p_target: uuidSchema.parse(dto.targetId),
+        p_reason: dto.reasonCode, p_description: dto.description ?? null,
+        p_default_threshold: MODERATION_THRESHOLDS[dto.reasonCode] ?? 5,
+      });
+      if (recipient) await sendModerationNotice(recipient, null, 'Nội dung tạm ẩn',
+        'Nội dung của bạn đang chờ kiểm duyệt sau khi nhận báo cáo.');
+      return result;
+    }
     // 1. Check if user already reported this item
     const { data: existingReport } = await supabase
       .from('content_reports')
@@ -89,11 +116,10 @@ export class ReportEngineService {
       .select(
         `
         *,
-        reporter:users!content_reports_reporter_id_fkey(
-          id,
-          full_name,
-          avatar_url,
-          is_verified_student
+          reporter:users!content_reports_reporter_id_fkey(
+            id,
+            is_verified_student,
+            academic_profile:academic_profiles(full_name,avatar_url)
         )
       `,
         { count: 'exact' }
@@ -115,6 +141,7 @@ export class ReportEngineService {
 
     dbQuery = dbQuery
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .range(offset, offset + limit - 1);
 
     const { data: reports, count, error } = await dbQuery;
@@ -140,7 +167,7 @@ export class ReportEngineService {
       const [targetType, targetId] = key.split(':');
       const latestReport = groupReports[0];
 
-      // Retrieve target content metadata and actual author identity (even if posted anonymously)
+      // Academic queue previews do not provide anonymous-author trace (a separate M5 permission/audit).
       const targetContent = await this.resolveTargetContentMetadata(
         targetType as any,
         targetId
@@ -153,7 +180,13 @@ export class ReportEngineService {
         unique_reporters_count: new Set(groupReports.map((g) => g.reporter_id)).size,
         latest_reason: latestReport.reason_code,
         latest_reported_at: latestReport.created_at,
-        reports: groupReports,
+        reports: groupReports.map(report => {
+          // Supabase relationship metadata can return either an object or an array.
+          const raw = Array.isArray(report.reporter) ? report.reporter[0] : report.reporter;
+          const profile = Array.isArray(raw?.academic_profile) ? raw.academic_profile[0] : raw?.academic_profile;
+          return { ...report, reporter: raw ? { id: raw.id, is_verified_student: raw.is_verified_student,
+            full_name: profile?.full_name ?? 'Sinh viên', avatar_url: profile?.avatar_url ?? null } : null };
+        }),
         target_content: targetContent,
       });
     }
@@ -172,99 +205,23 @@ export class ReportEngineService {
   private async resolveTargetContentMetadata(
     targetType: string,
     targetId: string
-  ) {
+  ): Promise<ModerationQueueItem['target_content']> {
+    if (communityTarget(targetType)) {
+      const table = targetType === 'POST' ? 'posts' : targetType === 'COMMENT' ? 'comments' : 'course_reviews';
+      const fields = targetType === 'POST' ? 'title,content_body' : targetType === 'COMMENT' ? 'content_body' : 'semester,review_content';
+      const { data, error } = await supabase.from(table).select(`${fields},is_anonymous,status`)
+        .eq('id', targetId).maybeSingle();
+      if (error) throw new AppError('Không thể tải nội dung kiểm duyệt.', 500, 'MODERATION_CONTENT_READ_FAILED');
+      const content = data as { title?: string; semester?: string; content_body?: string; review_content?: string;
+        is_anonymous: boolean; status: string } | null;
+      return content ? {
+        title: content.title ?? (targetType === 'COMMENT' ? 'Bình luận' : `Đánh giá học phần (${content.semester})`),
+        content: content.review_content ?? content.content_body,
+        is_anonymous: content.is_anonymous, status: content.status,
+      } : null;
+    }
     try {
       switch (targetType) {
-        case 'POST': {
-          const { data } = await supabase
-            .from('posts')
-            .select(
-              `
-              title,
-              content_body,
-              is_anonymous,
-              status,
-              author:users!posts_author_id_fkey(
-                id,
-                full_name,
-                email,
-                karma_points,
-                academic_profile:academic_profiles(student_code)
-              )
-            `
-            )
-            .eq('id', targetId)
-            .maybeSingle();
-
-          if (!data) return null;
-          const author: any = data.author;
-          const profile = Array.isArray(author?.academic_profile)
-            ? author.academic_profile[0]
-            : author?.academic_profile;
-
-          return {
-            title: data.title,
-            content: data.content_body,
-            is_anonymous: data.is_anonymous,
-            status: data.status,
-            author_id: author?.id,
-            author_name: author?.full_name,
-            real_author: author
-              ? {
-                  id: author.id,
-                  full_name: author.full_name,
-                  email: author.email,
-                  student_code: profile?.student_code || null,
-                  karma_points: author.karma_points,
-                }
-              : null,
-          };
-        }
-
-        case 'COMMENT': {
-          const { data } = await supabase
-            .from('comments')
-            .select(
-              `
-              content_body,
-              is_anonymous,
-              status,
-              author:users!comments_author_id_fkey(
-                id,
-                full_name,
-                email,
-                karma_points,
-                academic_profile:academic_profiles(student_code)
-              )
-            `
-            )
-            .eq('id', targetId)
-            .maybeSingle();
-
-          if (!data) return null;
-          const author: any = data.author;
-          const profile = Array.isArray(author?.academic_profile)
-            ? author.academic_profile[0]
-            : author?.academic_profile;
-
-          return {
-            title: 'Bình luận',
-            content: data.content_body,
-            is_anonymous: data.is_anonymous,
-            status: data.status,
-            author_id: author?.id,
-            author_name: author?.full_name,
-            real_author: author
-              ? {
-                  id: author.id,
-                  full_name: author.full_name,
-                  email: author.email,
-                  student_code: profile?.student_code || null,
-                  karma_points: author.karma_points,
-                }
-              : null,
-          };
-        }
 
         case 'DOCUMENT': {
           const { data } = await supabase
@@ -306,50 +263,6 @@ export class ReportEngineService {
           };
         }
 
-        case 'COURSE_REVIEW': {
-          const { data } = await supabase
-            .from('course_reviews')
-            .select(
-              `
-              semester,
-              content_body,
-              is_anonymous,
-              status,
-              author:users!course_reviews_author_id_fkey(
-                id,
-                email,
-                karma_points,
-                academic_profile:academic_profiles(full_name, student_code)
-              )
-            `
-            )
-            .eq('id', targetId)
-            .maybeSingle();
-
-          if (!data) return null;
-          const author: any = data.author;
-          const profile = Array.isArray(author?.academic_profile)
-            ? author.academic_profile[0]
-            : author?.academic_profile;
-
-          return {
-            title: `Đánh giá học phần (${data.semester || 'N/A'})`,
-            content: data.content_body,
-            is_anonymous: data.is_anonymous,
-            status: data.status,
-            author_id: author?.id,
-            author_name: profile?.full_name || null,
-            real_author: author
-              ? {
-                  id: author.id,
-                  full_name: profile?.full_name || null,
-                  email: author.email,
-                  student_code: profile?.student_code || null,
-                  karma_points: author.karma_points,
-                }
-              : null,
-          };
-        }
 
         default:
           return null;
@@ -371,6 +284,11 @@ export class ReportEngineService {
     const legacyTarget = isRetiredContentTarget(targetType);
     if (legacyTarget && dto.status !== 'RESOLVED_DISMISSED') {
       throw new AppError('Chỉ có thể bác bỏ/lưu lịch sử báo cáo của tính năng đã ngừng.', 410, 'FEATURE_RETIRED');
+    }
+    if (communityTarget(targetType)) {
+      const result = await this.moderateCommunity(moderatorId, targetType, targetId,
+        dto.status, dto.actionTaken ?? null, dto.reason ?? null);
+      return { resolvedCount: result.resolvedCount, actionTaken: result.actionTaken };
     }
     // 1. Update status of reports
     const { data: updatedReports, error: updateError } = await supabase
@@ -457,36 +375,27 @@ export class ReportEngineService {
 
   private async restoreContentVisibility(targetType: string, targetId: string) {
     switch (targetType) {
-      case 'POST':
-        await supabase.from('posts').update({ status: 'PUBLISHED' }).eq('id', targetId);
-        break;
-      case 'COMMENT':
-        await supabase.from('comments').update({ status: 'PUBLISHED' }).eq('id', targetId);
-        break;
       case 'DOCUMENT':
         await supabase.from('documents').update({ status: 'PUBLISHED' }).eq('id', targetId);
-        break;
-      case 'COURSE_REVIEW':
-        await supabase.from('course_reviews').update({ status: 'PUBLISHED' }).eq('id', targetId);
         break;
     }
   }
 
   private async deleteTargetContent(targetType: string, targetId: string) {
     switch (targetType) {
-      case 'POST':
-        await supabase.from('posts').update({ status: 'DELETED' }).eq('id', targetId);
-        break;
-      case 'COMMENT':
-        await supabase.from('comments').update({ status: 'DELETED' }).eq('id', targetId);
-        break;
       case 'DOCUMENT':
         await supabase.from('documents').update({ status: 'DELETED' }).eq('id', targetId);
         break;
-      case 'COURSE_REVIEW':
-        await supabase.from('course_reviews').update({ status: 'DELETED' }).eq('id', targetId);
-        break;
     }
+  }
+
+  private async moderateCommunity(actor: string, type: string, target: string, resolution: string | null,
+    action: string | null, reason: string | null) {
+    const result = await communityRpc<ModerationResult>('m2_moderate', { p_actor: actor, p_type: type,
+      p_target: uuidSchema.parse(target), p_resolution: resolution, p_action: action, p_reason: reason });
+    if (result.recipient) await sendModerationNotice(result.recipient, actor, 'Nội dung đã bị gỡ',
+      result.karmaDelta < 0 ? 'Đã ghi khoản trừ điểm Karma cho vi phạm.' : 'Nội dung đã được kiểm duyệt.');
+    return result;
   }
 
   /**
@@ -495,6 +404,12 @@ export class ReportEngineService {
   async executeDirectAction(moderatorId: string, dto: ExecuteModerationActionDTO) {
     if (isRetiredContentTarget(dto.targetType)) {
       throw new AppError('Tính năng đã ngừng hỗ trợ.', 410, 'FEATURE_RETIRED');
+    }
+    if (communityTarget(dto.targetType) && dto.actionTaken === 'DELETE_CONTENT') {
+      if (dto.targetUserId) throw new AppError('Hãy thực hiện chế tài tài khoản riêng.', 400, 'INVALID_SANCTION_TARGET');
+      const result = await this.moderateCommunity(moderatorId, dto.targetType, dto.targetId, null, dto.actionTaken, dto.reason);
+      if (!result.action) throw new AppError('Nội dung đã bị gỡ.', 409, 'CONTENT_ALREADY_REMOVED');
+      return { ...result.action, target_user_id: null };
     }
     // 1. If sanctioning a user (WARN, TEMPORARY_BAN, PERMANENT_BAN)
     if (dto.targetUserId) {

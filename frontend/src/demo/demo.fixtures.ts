@@ -78,17 +78,18 @@ export function demoRead(endpoint: string): unknown {
   else if (path === '/feed' || path === '/course-reviews/forum/search') {
     const matching = samplePosts.filter(item =>
       (path !== '/course-reviews/forum/search' || item.post_type === 'QUESTION') &&
-      (!q.get('courseCode') || q.get('courseCode') === item.course.code) &&
+      (!q.has('courseCode') || q.get('courseCode') === item.course.code) &&
       (!q.get('courseId') || q.get('courseId') === item.course_id) &&
       (!q.get('facultyId') || q.get('facultyId') === item.faculty_id) &&
       (!q.get('postType') || q.get('postType') === item.post_type) &&
       (!(q.get('courseId') || q.get('courseCode')) ? !q.get('scope') || q.get('scope') === item.feed_scope : true) &&
       (!q.get('q') || `${item.title} ${item.content_body}`.toLocaleLowerCase('vi').includes(q.get('q')!.toLocaleLowerCase('vi'))) &&
       (q.get('onlyAccepted') !== 'true' || !!item.accepted_comment_id) &&
+      (!q.has('answered') || (item.post_type === 'QUESTION' && !!item.accepted_comment_id === (q.get('answered') === 'true'))) &&
       (q.get('sort') !== 'unanswered' || (item.post_type === 'QUESTION' && !item.accepted_comment_id)));
     matching.sort((a, b) => q.get('sort') === 'hot'
-      ? b.upvote_count - a.upvote_count || b.comment_count - a.comment_count || b.created_at.localeCompare(a.created_at)
-      : b.created_at.localeCompare(a.created_at));
+      ? b.upvote_count - a.upvote_count || b.comment_count - a.comment_count || b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)
+      : b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
     const limit = Math.min(50, Math.max(1, Number(q.get('limit')) || 20));
     const offset = (Math.max(1, Number(q.get('page')) || 1) - 1) * limit;
     value = matching.slice(offset, offset + limit).map(item => item.is_anonymous

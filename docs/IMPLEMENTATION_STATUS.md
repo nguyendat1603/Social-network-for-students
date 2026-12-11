@@ -4,6 +4,8 @@
 
 **M1: Development implemented — Pending final acceptance.** Owner đã chấp thuận hướng kiến trúc và triển khai; sáu nhóm M1 đã được triển khai ở phạm vi phát triển. Kiểm thử tự động local đạt, nhưng không thay nghiệm thu thủ công hay kiểm tích hợp shared. Không đánh dấu production-ready.
 
+**M2: Development implemented — Pending final acceptance.** Owner đã rà soát và chấp thuận báo cáo phát triển cùng kiến trúc cốt lõi của M2; tám nhóm M2 đã hoàn tất triển khai và kiểm thử tự động local. Owner quyết định hoãn toàn bộ nghiệm thu thủ công M1 và M2 đến giai đoạn tích hợp và nghiệm thu toàn hệ thống sau khi hoàn thành tất cả các module được giao. Không đánh dấu nghiệm thu thủ công, tích hợp cloud hay production-ready là hoàn tất.
+
 ## Baseline Git
 
 - Audited tree tại feature `93e5a4e0d17b676a3678f1335192e69a8bbb3510`.
@@ -24,14 +26,14 @@
 | M1.4 | Dev 1 | Đã triển khai — owner/unverified, profile DTO, atomic skills, member UI/DM entry; SQL/HTTP và Chrome local đạt | Manual hai người, privacy projections Dev 2 và Supabase |
 | M1.5 | Dev 1 | Đã triển khai — serializer named/anonymous, flags, cooldown, actor cho event mới; unit/mock + SQL/HTTP và Chrome local đạt | Manual và cross-module; legacy notification redaction Dev 2, audit trace M5 |
 | M1.6 | Dev 1 | Đã triển khai — live role/verification/status; gates Dev 1/namespace Dev 2; SQL/HTTP đạt | Manual matrix; member/participant/target Dev 2; sanction expiry/restore/audit & admin workflows M5 |
-| M2.1 | Dev 1 | KEEP — campus/department/course feeds | Consistent error/paging/scope và visibility |
-| M2.2 | Dev 1 | COMPLETE — create post/composer | Own edit/soft-remove API/UI; tags/attachments/error/ownership |
-| M2.3 | Dev 1 | FIX — NestedCommentService/tree | Hidden parent/post checks, atomic counters và error UI |
-| M2.4 | Dev 1 | FIX — VoteEngagementService/UP-DOWN-HELPFUL | Atomic counters/idempotency/visibility/points |
-| M2.5 | Dev 1 | FIX — forum đọc QUESTION, accepted answer | Anonymous owner UI, concurrent accept/status/reward rules |
-| M2.6 | Dev 1 | FIX — ilike filters/catalog/course search | Invalid code không fallback all, meta/escape/paging |
-| M2.7 | Dev 1 | ADD — chưa follow persistence | User-course relation/migration, API/UI idempotent follow |
-| M2.8 | Dev 1 | FIX — review 5 scores/aggregates | Privacy named/anonymous, moderation aggregate sync, error/unique tests |
+| M2.1 | Dev 1 | Đã triển khai — feed gốc/khoa/môn theo tag, tách Discussion/Q&A, PUBLISHED, phân trang thật | Manual tab/context và PostgREST |
+| M2.2 | Dev 1 | Đã triển khai — tạo/sửa/gỡ mềm chính chủ; metadata/thẻ atomic; staff announcement có tên | Manual report/history và Supabase |
+| M2.3 | Dev 1 | Đã triển khai — reply lồng, kiểm toàn bộ nhánh, đếm visible; SQL/HTTP và Chrome local | Manual moderation/UX và Supabase |
+| M2.4 | Dev 1 | Đã triển khai — 3 vote types, viewer vote, duplicate/đổi/hủy, counters/Karma atomic | Manual refresh và PostgREST |
+| M2.5 | Dev 1 | Đã triển khai — chọn/đổi/bỏ đáp án gốc, ẩn/restore không chọn lại, dedup điểm/thông báo | Notification drift/legacy, manual |
+| M2.6 | Dev 1 | Đã triển khai — search literal SQL, context/type/answered/sort và meta tổng, validate code/UUID | Test tải thực và manual |
+| M2.7 | Dev 1 | Đã triển khai — follow riêng theo tài khoản, giữ qua phiên, danh mục và trang môn | Kết hợp policy archive catalog M5 khi có |
+| M2.8 | Dev 1 | Đã triển khai — review 5 tiêu chí, named/anonymous, duplicate 409, aggregate PUBLISHED theo course/lecturer | Manual, queue PostgREST và staging |
 | M3.1 | Dev 2 | FIX — hierarchy khoa/môn, semesters API | UI semesters hardcode, faculty-course validation, SDK errors |
 | M3.2 | Dev 2 | FIX — JSON URL metadata upload | URL-first validation, bỏ size giả, mô tả hash metadata đúng |
 | M3.3 | Dev 2 | COMPLETE — list/filter/resource hub | Paging/meta/invalid code/error |
@@ -56,7 +58,7 @@
 
 ## Blocker bảo mật/dữ liệu chưa sửa (không nhầm với preparation)
 
-**Dev 1:** M1 sửa privacy ở feed/review, auth live, OTP/recovery, typed client. Các vấn đề ngoài M1 vẫn còn: moderation query/restore/audit và `.delete()` destructive, report UI chưa nối, counters/accepted/ledger race; chưa xác minh RLS/grants của DB Supabase thực. JWT backend không là Supabase Auth.
+**Dev 1:** M1 sửa privacy, auth live, OTP/recovery, typed client. M2 xử lý các race của counters/accepted/ledger trong phạm vi học thuật và nối report UI. Luồng quản trị M5, audit/trace, một số query legacy và nghiệp vụ tài liệu vẫn cần rà; RLS/grants của Supabase thực chưa nghiệm thu. JWT backend không là Supabase Auth.
 
 **Dev 2:** document/group URL/size validation, URL file ngoài không private/revocable, resource quota cũ, approval/membership/chat không atomic, Kanban thiếu edit/deadline/complete timestamp, task points cũ, DM history >50/cursor/receive refresh chưa đủ, participant sync khi rời nhóm, notification failure/paging/retry. Dùng auth/status contracts Dev 1, không triển khai auth thứ hai.
 
@@ -70,6 +72,23 @@ Hai người test cross-module thay vì giao toàn bộ QA cho một người. C
 - **Nghiệm thu thủ công hoãn:** owner gặp khó khăn truy cập inbox SMTP tạm và một lần xác minh OTP thủ công không thành công; chưa xác định nguyên nhân gốc. Không đánh dấu PASS cho ca này hoặc cho các ca thủ công chưa thực hiện. Owner quyết định dừng debug môi trường tạm và nghiệm thu đủ sáu nhóm ở giai đoạn tích hợp cuối.
 - **Cloud hoãn:** chưa chạy migration/backup/kiểm PostgREST hoặc RLS live trên Supabase shared; tiếp tục sau phát triển M1/M2/M5. Không đổi runtime Supabase hoặc các nghiệp vụ Dev 2. [Hướng dẫn](M1_IDENTITY_SETUP.md) và [gate còn mở](ACCEPTANCE_CHECKLIST.md) là căn cứ tiếp tục, không yêu cầu credential ở đợt chốt này.
 - **An toàn còn mở:** audit backend từ 10 xuống 3 mục sau cập nhật Express 4.22.3/Supabase JS 2.50.0; 1 high runtime Zod và 2 moderate dev `tsx`/`esbuild`, chưa loại bỏ. Cookie HTTPS thật, privacy/ACL Dev 2, moderator trace có audit M5 vẫn là gate, không phải lỗi đã xác nhận của lane local.
+
+### Supabase shared — preflight chỉ đọc 11/12/2026
+
+- **Code kiểm:** `4c6d0c2`. MCP giới hạn một dự án, nhóm `database`, SQL xác nhận `transaction_read_only=on`; backend JS SDK 2.50.0 đọc metadata catalog qua PostgREST bằng hai loại key mới. Không chạy backend ghi, không áp dụng migration hoặc seed. SQL native chưa xác thực: direct cần IPv6 khả dụng; session pooler `5432` tới được bước yêu cầu mật khẩu. Supabase CLI 3.6.0 bị Windows Application Control chặn.
+- **Schema thật:** PostgreSQL 17.11, 35 bảng `public` trùng tên baseline (gồm bảng Marketplace/Housing), có `pgcrypto`/`pg_trgm`; 6 version đã ghi, không có `202612090900`. Chưa có ba bảng M1, ba cột OTP, index/trigger M1 hoặc RPC `m1_*`. Không có nhóm email chuẩn hóa trùng; một tài khoản thiếu profile thuộc diện backfill. API backup báo không có bản backup, PITR tắt; chưa có bằng chứng restore.
+- **Gate bảo mật:** 35/35 bảng bật RLS nhưng grants trực tiếp rộng. Policy legacy cho `anon`/`authenticated` trên raw identity/content dùng điều kiện tồn tại dữ liệu, không kiểm tra owner; không mở ứng dụng cho người dùng dựa trên cấu hình này. `service_role` có `BYPASSRLS`. M1 thu hồi grants trên các bảng trong phạm vi migration, không khắc phục mọi policy ngoài phạm vi. Cần rà role matrix, consumer trực tiếp và ACL Dev 2 trước rollout; cloud PostgREST cho RPC M1, SMTP/HUST, cookie HTTPS và nghiệm thu M1.1–M1.6 chưa chạy.
+- **Drift liên quan:** `notifications.reference_url` có trong schema repo, chưa có ở shared DB; Dev 2 phối hợp migration additive. `origin/main` tại `c27ea6b` đã chứa M1, có thêm sửa M2/M5 nhưng không thay migration/contract M1. Nhánh main mới truy vấn `course_reviews.content_body` trong moderation, trong khi repo/DB dùng `review_content`; Karma phân biệt lỗi trùng nhưng ledger và cập nhật tổng điểm vẫn chưa atomic. Chưa tích hợp nhánh.
+- **Kiểm tra local:** typecheck và build FE/BE đều PASS; `npm.cmd run test:baseline` PASS (FE 26/26, BE 12/12, demo/navigation). Đây không phải test ghi hoặc nghiệm thu trên cloud.
+
+### Bàn giao phát triển M2 — 11/12/2026
+
+**M2: Development implemented — Pending final acceptance.** Nhánh `feat/dev1-community`, baseline đầu đợt `c27ea6b0a2a9b6dc1b4e08320c56f0943e3667c9` (commit bàn giao M2 tra từ Git). Không ghi cloud; không đánh dấu nghiệm thu thủ công hay production-ready.
+
+- **Chấp thuận phát triển và hoãn nghiệm thu thủ công:** Owner đã rà soát và chấp thuận báo cáo hoàn tất phát triển cùng kiến trúc cốt lõi của M2, đồng thời quyết định hoãn toàn bộ nghiệm thu thủ công M1 và M2 đến giai đoạn tích hợp toàn hệ thống (hoàn thành các module được giao trước, sau đó kiểm thử tích hợp chi tiết, xử lý lỗi và nghiên cứu toàn diện để bảo vệ đồ án).
+- Baseline sau sửa fixture `PUBLISHED`: FE 26/26, BE 12/12. Trên snapshot cuối sau rà soát và sửa lỗi (tiếp nhận hoàn tất qua Antigravity): `typecheck` và `build` hai package, `git diff --check`, và `npm.cmd run test:baseline` đạt (FE **26/26**, BE **14/14**, demo/navigation PASS). Toàn bộ 6 bộ browser fixture và production preview (`smoke`, `all-routes` 22 routes × 2 widths, `regressions` 320/390/1440, `demo-dev`, `m1-identity`, `demo-prod` trên bản build preview `4177`) đều đạt.
+- PostgreSQL 18 loopback: cài sạch (`55484`) và nâng cấp dữ liệu legacy tổng hợp (`55485`) sau cập nhật SQL đạt; chạy nguyên migrations M1/M2. Bỏ hai extension/hai index trigram chỉ ở bản input fixture do Windows Application Control. M2 SQL/HTTP **13/13** (12 ca + suite) và M1 SQL/HTTP/SMTP **7/7** (6 ca + suite) đều đạt trên fixture M2 `55482` (20/20). Rollback attachment/Karma, race vote/reply/accept với moderation, chặn tự xóa bài đang bị ẩn kiểm duyệt, trừ `-20` Karma khi staff tự gỡ nội dung vi phạm, duplicate follows/reviews, bộ lọc mâu thuẫn 400, grants (`service_role` tường minh kể cả `content_reports`/`moderation_actions`) và privacy đã kiểm.
+- Chrome E2E thật qua React → Express → PostgreSQL local (không intercept API): `m2-local-e2e` đạt với hai phiên người dùng thật + tài khoản chưa xác minh (gồm phân trang >20 mục không trùng ID, trạng thái rỗng/lỗi/thử lại, `code` rỗng/sai không mở rộng, review 409 giữ draft, mobile); các bộ hồi quy M1 local (`m1-local-e2e`, `m1-local-inbox`, `m1-local-http` 1/1 với `M1_USE_M2_FIXTURE=1`) đều đạt. Giới hạn: adapter `psql` không kiểm PostgREST; chưa rehearsal backup shared, shared M1/M2 chưa apply, notification schema drift/legacy redaction chưa xác minh, chưa manual acceptance. [Hướng dẫn chạy](M2_COMMUNITY_SETUP.md).
 
 ## Preparation này đã làm (không phải backlog implementation)
 

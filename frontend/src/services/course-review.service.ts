@@ -1,4 +1,4 @@
-import { apiRequest } from './api.client';
+import { apiRequest, apiRequestWithMeta } from './api.client';
 import {
   CourseAggregateMetrics,
   CourseReviewItem,
@@ -6,6 +6,22 @@ import {
   LecturerItem,
 } from '../types/course-review.types';
 import { PostItem } from '../types/feed.types';
+
+interface ForumFilters {
+  courseCode?: string; q?: string; onlyAccepted?: boolean; answered?: boolean;
+  page?: number; limit?: number; sort?: 'new' | 'hot';
+}
+function searchSubjectForumPage(params: ForumFilters) {
+  const qs = new URLSearchParams();
+  if (params.courseCode !== undefined) qs.set('courseCode', params.courseCode);
+  if (params.q) qs.set('q', params.q);
+  if (params.onlyAccepted) qs.set('onlyAccepted', 'true');
+  if (params.answered !== undefined) qs.set('answered', String(params.answered));
+  if (params.page !== undefined) qs.set('page', String(params.page));
+  if (params.limit !== undefined) qs.set('limit', String(params.limit));
+  if (params.sort) qs.set('sort', params.sort);
+  return apiRequestWithMeta<PostItem[]>(`/course-reviews/forum/search${qs.size ? `?${qs}` : ''}`);
+}
 
 export const courseReviewService = {
   getDirectory(facultyId?: string) {
@@ -55,16 +71,6 @@ export const courseReviewService = {
     });
   },
 
-  searchSubjectForum(params: {
-    courseCode?: string;
-    q?: string;
-    onlyAccepted?: boolean;
-  }) {
-    const qs = new URLSearchParams();
-    if (params.courseCode) qs.set('courseCode', params.courseCode);
-    if (params.q) qs.set('q', params.q);
-    if (params.onlyAccepted) qs.set('onlyAccepted', 'true');
-    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<PostItem[]>(`/course-reviews/forum/search${queryStr}`);
-  },
+  searchSubjectForumPage,
+  searchSubjectForum: (params: ForumFilters) => searchSubjectForumPage(params).then(result => result.data),
 };

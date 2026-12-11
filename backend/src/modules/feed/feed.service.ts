@@ -1,163 +1,65 @@
-import { AuthorViewer } from '../../common/middlewares/anonymous-context.middleware';
+import { AuthorViewer, sanitizeAnonymousAuthor } from '../../common/middlewares/anonymous-context.middleware';
 import { AppError } from '../../common/utils/response.util';
-import { feedRepository } from './feed.repository';
-import {
-  CreateCommentInput,
-  CreatePostInput,
-  FeedFilterQuery,
-  VoteType,
-} from './feed.types';
-import { courseTaggerService } from './services/course-tagger.service';
-import { nestedCommentService } from './services/nested-comment.service';
+import { communityRpc } from './feed.repository';
+import { VoteTargetType, VoteType } from './feed.types';
 import { postEngineService } from './services/post-engine.service';
-import { voteEngagementService } from './services/vote-engagement.service';
+import { nestedCommentService, PublicComment, RawComment } from './services/nested-comment.service';
+import { z } from 'zod';
+import { createPostSchema, feedFilterSchema, updatePostSchema } from './feed.validation';
 
-export class FeedService {
-  async listFeed(filter: FeedFilterQuery, viewer?: AuthorViewer) {
-    const { rows, total, page, limit } =
-      await feedRepository.listFeedPosts(filter);
+interface RawPost extends Record<string, unknown> {
+  author_id: string;
+  profile?: Parameters<typeof sanitizeAnonymousAuthor>[1];
+  comments?: RawComment[];
+}
+type FeedQuery = z.output<typeof feedFilterSchema>;
+type PostInput = z.output<typeof createPostSchema> | z.output<typeof updatePostSchema>;
 
-    const postIds = rows.map((r) => r.id);
-    const authorIds = Array.from(new Set(rows.map((r) => r.author_id)));
-
-    const [tagsByPostId, profilesByUserId] = await Promise.all([
-      feedRepository.getCourseTagsForPostIds(postIds),
-      feedRepository.getProfilesForUserIds(authorIds),
-    ]);
-
-    const items = rows.map((row) => {
-      const formatted = postEngineService.formatPostForClient(
-        row,
-        profilesByUserId.get(row.author_id),
-        viewer
-      );
-      return {
-        ...formatted,
-        courseTags: tagsByPostId.get(row.id) || [],
-      };
-    });
-
-    return {
-      items,
-      meta: { page, limit, total },
-    };
-  }
-
-  async createPost(
-    authorId: string,
-    input: CreatePostInput,
-    viewer?: AuthorViewer
-  ) {
-    if (
-      input.postType === 'ANNOUNCEMENT' &&
-      input.isAnonymous
-    ) {
-      throw new AppError(
-        'Bài thông báo toàn trường (ANNOUNCEMENT) không được phép đăng ẩn danh.',
-        400,
-        'ANNOUNCEMENT_CANNOT_BE_ANONYMOUS'
-      );
-    }
-
-    const { sanitizedBody, hasLatex, hasCode } =
-      postEngineService.prepareAcademicContent(input.contentBody);
-
-    const created = await feedRepository.createPostRecord({
-      authorId,
-      input,
-      sanitizedBody,
-      hasLatex,
-      hasCode,
-    });
-
-    const courseTags = await courseTaggerService.syncPostCourseTags(
-      created.id,
-      input.title,
-      sanitizedBody,
-      input.courseId
-    );
-
-    const fullPost = await feedRepository.findPostById(created.id);
-    const profiles = await feedRepository.getProfilesForUserIds([authorId]);
-
-    return {
-      ...postEngineService.formatPostForClient(
-        fullPost || created,
-        profiles.get(authorId),
-        viewer
-      ),
-      courseTags,
-    };
-  }
-
-  async getPostDetail(postId: string, viewer?: AuthorViewer) {
-    const post = await feedRepository.findPostById(postId);
-    if (!post || post.status !== 'PUBLISHED') {
-      throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
-    }
-
-    const [tagsByPostId, profiles, comments] = await Promise.all([
-      feedRepository.getCourseTagsForPostIds([postId]),
-      feedRepository.getProfilesForUserIds([post.author_id]),
-      nestedCommentService.getNestedCommentsForPost(postId, viewer),
-    ]);
-
-    const formattedPost = postEngineService.formatPostForClient(
-      post,
-      profiles.get(post.author_id),
-      viewer
-    );
-
-    return {
-      ...formattedPost,
-      courseTags: tagsByPostId.get(postId) || [],
-      comments,
-    };
-  }
-
-  async votePost(userId: string, postId: string, voteType: VoteType) {
-    return voteEngagementService.castVote({
-      userId,
-      targetType: 'POST',
-      targetId: postId,
-      voteType,
-    });
-  }
-
-  async voteComment(userId: string, commentId: string, voteType: VoteType) {
-    return voteEngagementService.castVote({
-      userId,
-      targetType: 'COMMENT',
-      targetId: commentId,
-      voteType,
-    });
-  }
-
-  async addComment(
-    postId: string,
-    authorId: string,
-    input: CreateCommentInput,
-    viewer?: AuthorViewer
-  ) {
-    return nestedCommentService.createComment(
-      postId,
-      authorId,
-      input,
-      viewer
-    );
-  }
-
-  async acceptAnswer(
-    postId: string,
-    commentId: string,
-    requesterUserId: string
-  ) {
-    return nestedCommentService.markAcceptedAnswer(
-      postId,
-      commentId,
-      requesterUserId
-    );
-  }
+function postDto(raw: RawPost, viewer?: AuthorViewer) {
+  const { profile, comments, ...post } = raw;
+  const dto = postEngineService.formatPostForClient(post, profile, viewer);
+  return comments
+    ? { ...dto, comments: nestedCommentService.thread(comments, viewer, dto.permissions.canAcceptAnswer) }
+    : dto;
 }
 
-export const feedService = new FeedService();
+export const feedService = {
+  async listFeed(filter: FeedQuery, viewer?: AuthorViewer) {
+    const result = await communityRpc<{ items: RawPost[]; meta: { page: number; limit: number; total: number } }>(
+      'm2_feed', { p_viewer: viewer?.userId ?? null, p_filter: filter });
+    return { ...result, items: result.items.map(row => postDto(row, viewer)) };
+  },
+
+  async savePost(actor: AuthorViewer, postId: string | null, input: PostInput) {
+    const content = input.contentBody === undefined ? {} : preparedContent(input.contentBody, 5);
+    const row = await communityRpc<RawPost>('m2_save_post', {
+      p_actor: actor.userId, p_post: postId, p_input: { ...input, ...content },
+    });
+    return postDto(row, actor);
+  },
+
+  removePost(actor: AuthorViewer, postId: string) {
+    return communityRpc<{ postId: string }>('m2_remove_own_post', { p_actor: actor.userId, p_post: postId });
+  },
+
+  async getPostDetail(postId: string, viewer?: AuthorViewer): Promise<ReturnType<typeof postDto> & { comments?: PublicComment[] }> {
+    const post = await communityRpc<RawPost | null>('m2_post_detail', { p_post: postId, p_viewer: viewer?.userId ?? null });
+    if (!post) throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
+    return postDto(post, viewer);
+  },
+
+  vote(userId: string, targetType: VoteTargetType, targetId: string, vote: VoteType | null, set: boolean) {
+    return communityRpc('m2_vote', { p_actor: userId, p_type: targetType, p_target: targetId, p_vote: vote, p_set: set });
+  },
+
+  follows(userId: string, courseCode: string | null = null, follow: boolean | null = null) {
+    return communityRpc('m2_follows', { p_actor: userId, p_code: courseCode, p_follow: follow });
+  },
+};
+
+export function preparedContent(content: string, min: number) {
+  const { sanitizedBody, hasLatex, hasCode } = postEngineService.prepareAcademicContent(content);
+  const contentBody = sanitizedBody.trim();
+  if (contentBody.length < min) throw new AppError('Nội dung quá ngắn.', 400, 'INVALID_CONTENT');
+  return { contentBody, hasLatex, hasCode };
+}

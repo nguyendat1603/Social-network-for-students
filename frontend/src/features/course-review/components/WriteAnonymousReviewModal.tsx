@@ -27,7 +27,7 @@ export const WriteAnonymousReviewModal: React.FC<
   WriteAnonymousReviewModalProps
 > = ({ courseId, courseCode, lecturers, onClose, onSubmit }) => {
   const ratingId = useId();
-  const dialogRef = useDialog(onClose);
+
   const [lecturerId, setLecturerId] = useState('');
   const [semester, setSemester] = useState('2025.1');
   const [difficultyScore, setDifficultyScore] = useState(3);
@@ -38,11 +38,14 @@ export const WriteAnonymousReviewModal: React.FC<
   const [expectedGrade, setExpectedGrade] = useState('A');
   const [reviewContent, setReviewContent] = useState('');
   const [tipsForJunior, setTipsForJunior] = useState('');
+  const [isAnonymous, setIsAnonymous] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useDialog(() => { if (!submitting) onClose(); });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -58,7 +61,7 @@ export const WriteAnonymousReviewModal: React.FC<
         reviewContent,
         tipsForJunior: tipsForJunior.trim() || null,
         expectedGrade: expectedGrade || null,
-        isAnonymous: true,
+        isAnonymous,
       });
       onClose();
     } catch (err) {
@@ -69,7 +72,7 @@ export const WriteAnonymousReviewModal: React.FC<
   };
 
   return (
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Viết đánh giá ẩn danh" tabIndex={-1}
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Viết đánh giá học phần" tabIndex={-1}
       style={{
         position: 'fixed',
         inset: 0,
@@ -99,10 +102,11 @@ export const WriteAnonymousReviewModal: React.FC<
       >
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <h3 style={{ fontSize: 18, fontWeight: 700 }}>
-            🎭 Viết Review Ẩn danh cho Học phần #{courseCode}
+            Viết đánh giá cho học phần #{courseCode}
           </h3>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
             style={{ background: 'transparent', border: 'none', color: 'var(--color-charcoal-ink)' }}
           >
@@ -112,6 +116,7 @@ export const WriteAnonymousReviewModal: React.FC<
 
         {error && (
           <div
+            role="alert"
             style={{
               padding: '10px 14px',
               borderRadius: 9,
@@ -247,9 +252,12 @@ export const WriteAnonymousReviewModal: React.FC<
           />
         </div>
 
+        <label><input type="checkbox" checked={isAnonymous} onChange={event => setIsAnonymous(event.target.checked)} /> Đăng đánh giá ẩn danh</label>
+        {!isAnonymous && <p role="note">Tên hiển thị của bạn sẽ xuất hiện cùng đánh giá.</p>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
             style={{
               background: 'transparent',
@@ -273,7 +281,7 @@ export const WriteAnonymousReviewModal: React.FC<
               fontWeight: 700,
             }}
           >
-            {submitting ? 'Đang gửi ẩn danh...' : 'Gửi Review Ẩn danh'}
+             {submitting ? 'Đang gửi…' : 'Gửi đánh giá'}
           </button>
         </div>
       </form>

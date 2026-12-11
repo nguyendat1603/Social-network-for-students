@@ -49,7 +49,7 @@ Kiểm thử tự động `m1-local-e2e` đạt: Chrome → Express thật → a
 
 ### M1 — Gate tích hợp Supabase shared hoãn đến giai đoạn cuối
 
-Chỉ tiếp tục khi tích hợp cuối **sau khi phát triển M1, M2, M5**. Không điều tra/đụng cloud hoặc yêu cầu credential trong vòng local này.
+Owner đã cho phép preflight cloud **chỉ đọc** ngày 11/12/2026 ([kết quả](IMPLEMENTATION_STATUS.md#supabase-shared--preflight-chỉ-đọc-11122026)). Chưa tick gate nào: các bước ghi, rehearsal restore và nghiệm thu shared vẫn cần xác nhận môi trường và phê duyệt riêng ở đợt tích hợp cuối.
 
 - [ ] **Preflight/backup:** xác nhận đúng dự án được duyệt và quyền tới DB; kiểm backup có thể khôi phục; chạy read-only preflight, kiểm schema drift, extension, normalized-email collisions và snapshot dữ liệu trước khi apply.
 - [ ] **Migration:** kiểm thứ tự schema/version và compatibility với migration M2/M5/Dev 2; apply M1 một lần nếu chưa có, transaction, postflight bảo toàn ID/account/academic/history và ghi version. Không seed hay reset DB shared.
@@ -62,6 +62,8 @@ Chỉ tiếp tục khi tích hợp cuối **sau khi phát triển M1, M2, M5**. 
 - [ ] **Nghiệm thu thủ công:** ghi bằng chứng riêng cho từng ô M1.1–M1.6 ở trên, chạy lại truy cập inbox và xác minh OTP end-to-end, ghi nhận nguyên nhân nếu lỗi tái diễn. Chỉ owner xác nhận hoàn tất sau kết quả thực tế.
 
 ## 3. M2 — Dev 1
+
+**Development implemented — Pending final acceptance.** Owner đã chấp thuận báo cáo phát triển cùng kiến trúc cốt lõi của M2 và quyết định hoãn toàn bộ nghiệm thu thủ công M1 và M2 đến giai đoạn tích hợp và nghiệm thu toàn hệ thống (sau khi hoàn tất các module được giao). Có bằng chứng PostgreSQL/HTTP loopback và Chrome local hai phiên thật; xem [kết quả](IMPLEMENTATION_STATUS.md#bàn-giao-phát-triển-m2--11122026) và [lệnh chạy/ca thử](M2_COMMUNITY_SETUP.md). Toàn bộ ô bên dưới giữ mở đến khi owner nghiệm thu trực tiếp. Shared Supabase cần backup/restore đã kiểm, thứ tự M1 → M2, grants/PostgREST và phối hợp notifications; chưa thực hiện ghi hay seed shared.
 
 - [ ] **M2.1** Feed campus/khoa/môn đúng scope/PUBLISHED; năm tab giữ code, detail giữ breadcrumb.
 - [ ] **M2.2** Owner tạo/sửa/gỡ bài, người khác không sửa; tags/attachments/status giữ nhất quán, không xóa audit.

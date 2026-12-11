@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { sendSuccess } from '../../common/utils/response.util';
 import { courseReviewService } from './course-review.service';
 import { createCourseReviewSchema } from './course-review.validation';
+import { courseCodeSchema, forumFilterSchema, uuidSchema } from '../feed/feed.validation';
+import { feedService } from '../feed/feed.service';
 
 export class CourseReviewController {
   async listDirectory(
@@ -10,7 +12,7 @@ export class CourseReviewController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const facultyId = req.query.facultyId as string | undefined;
+      const facultyId = uuidSchema.optional().parse(req.query.facultyId);
       const result = await courseReviewService.listDirectory(facultyId);
       sendSuccess(res, result);
     } catch (err) {
@@ -24,11 +26,8 @@ export class CourseReviewController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const courseCode = String(req.params.courseCode);
-      const detail = await courseReviewService.getCourseReviewDetail(
-        courseCode,
-        req.user
-      );
+      const courseCode = courseCodeSchema.parse(req.params.courseCode);
+      const detail = await courseReviewService.getCourseReviewDetail(courseCode);
       sendSuccess(res, detail);
     } catch (err) {
       next(err);
@@ -42,11 +41,7 @@ export class CourseReviewController {
   ): Promise<void> {
     try {
       const input = createCourseReviewSchema.parse(req.body);
-      const result = await courseReviewService.createReview(
-        req.user!.userId,
-        input,
-        req.user
-      );
+      const result = await courseReviewService.createReview(req.user!.userId, input);
       sendSuccess(res, result, null, 201);
     } catch (err) {
       next(err);
@@ -59,17 +54,10 @@ export class CourseReviewController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const result = await courseReviewService.searchSubjectForum(
-        {
-          courseCode: req.query.courseCode as string | undefined,
-          courseId: req.query.courseId as string | undefined,
-          q: req.query.q as string | undefined,
-          onlyAccepted: req.query.onlyAccepted === 'true',
-          page: req.query.page ? Number(req.query.page) : 1,
-          limit: req.query.limit ? Number(req.query.limit) : 20,
-        },
-        req.user
-      );
+      const { onlyAccepted, ...filter } = forumFilterSchema.parse(req.query);
+      const result = await feedService.listFeed({
+        ...filter, postType: 'QUESTION', answered: filter.answered ?? (onlyAccepted ? true : undefined),
+      }, req.user);
       sendSuccess(res, result.items, result.meta);
     } catch (err) {
       next(err);

@@ -6,16 +6,26 @@ import { LatexMathRenderer } from '../../../components/common/LatexMathRenderer'
 import { AcceptedAnswerBadge } from './AcceptedAnswerBadge';
 import { VoteEndorseBar } from './VoteEndorseBar';
 import styles from './PostCard.module.css';
+import { useAuth } from '../../../hooks/useAuth';
+import { isDemoMode } from '../../../demo/demo.store';
+import { ReportViolationModal } from '../../moderation/components/ReportViolationModal';
 
 interface PostCardProps {
   post: PostItem;
-  onVote: (postId: string, voteType: VoteType) => void;
+  onVote: (postId: string, voteType: VoteType | null) => void | Promise<void>;
   compact?: boolean;
+  detailHref?: string;
+  onEdit?: () => void;
+  onRemove?: () => void;
+  onReport?: () => void;
 }
 
-export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = false }) => {
+export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = false, detailHref, onEdit, onRemove, onReport }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [shareStatus, setShareStatus] = useState('');
+  const [report, setReport] = useState(false);
+  const href = detailHref ?? `/feed/posts/${post.id}`;
 
   const authorName = post.is_anonymous
     ? `@${post.author?.anonymous_handle || 'SinhVienAnDanh'}`
@@ -67,9 +77,9 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
         </div>
         <span className={styles.type}>{post.post_type === 'QUESTION' ? 'Hỏi đáp' : post.post_type === 'ANNOUNCEMENT' ? 'Thông báo' : 'Chia sẻ'}</span>
       </header>
-      <h2 className={styles.title}><Link to={`/feed/posts/${post.id}`}>{post.title}</Link></h2>
+      <h2 className={styles.title}><Link to={href}>{post.title}</Link></h2>
       <div className={styles.preview}><LatexMathRenderer content={post.content_body} /></div>
-      <Link className={styles.readMore} to={`/feed/posts/${post.id}`}>Xem thêm →</Link>
+      <Link className={styles.readMore} to={href}>Xem thêm →</Link>
       {(post.accepted_comment_id || !!post.courseTags?.length) && <div className={styles.tags}>
         {post.courseTags?.map(tag => <CourseTagPill key={tag.id} code={tag.code} name={tag.name} />)}
         {post.accepted_comment_id && <AcceptedAnswerBadge />}
@@ -79,9 +89,11 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
           upvoteCount={post.upvote_count}
           downvoteCount={post.downvote_count}
           helpfulCount={post.helpful_count}
+          currentVote={post.currentVote}
+          ownContent={post.permissions?.canEdit}
           commentCount={post.comment_count}
           onVote={type => onVote(post.id, type)}
-          onOpenComments={() => navigate(`/feed/posts/${post.id}`)}
+          onOpenComments={() => navigate(href)}
         />
         <button type="button" onClick={handleShare}>Chia sẻ</button>
       </footer>
@@ -234,7 +246,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
 
       {/* 3. Post Title (system-ui 600 at 20px #363737) */}
       <Link
-        to={`/feed/posts/${post.id}`}
+        to={href}
         style={{
           display: 'block',
           fontFamily: 'var(--font-system-ui)',
@@ -253,6 +265,10 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
       <div style={{ marginBottom: 14 }}>
         <LatexMathRenderer content={post.content_body} />
       </div>
+      {!!post.attachments?.length && <ul aria-label="Liên kết đính kèm">
+        {post.attachments.filter(file => /^https?:\/\//i.test(file.file_url)).map(file =>
+          <li key={file.id ?? file.file_url}><a href={file.file_url} target="_blank" rel="noopener noreferrer">{file.file_name}</a></li>)}
+      </ul>}
 
       {/* 5. Course Hashtag Pills */}
       {post.courseTags && post.courseTags.length > 0 && (
@@ -285,12 +301,20 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
           upvoteCount={post.upvote_count}
           downvoteCount={post.downvote_count}
           helpfulCount={post.helpful_count}
+          currentVote={post.currentVote}
+          ownContent={post.permissions?.canEdit}
           commentCount={post.comment_count}
           onVote={(type) => onVote(post.id, type)}
-          onOpenComments={() => navigate(`/feed/posts/${post.id}`)}
+          onOpenComments={() => navigate(href)}
         />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          {post.permissions?.canEdit && onEdit && <button type="button" onClick={onEdit}>Sửa bài</button>}
+          {post.permissions?.canDelete && onRemove && <button type="button" onClick={onRemove}>Gỡ bài</button>}
+          {onReport && user?.isVerifiedStudent && !isDemoMode() && !post.permissions?.canEdit &&
+            <button type="button" onClick={() => setReport(true)}>Báo cáo bài viết</button>}
+          {report && <ReportViolationModal isOpen targetType="POST" targetId={post.id} targetTitle={post.title}
+            onClose={() => setReport(false)} onSuccess={onReport} />}
           <button
             type="button"
             onClick={handleShare}
@@ -326,7 +350,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
           </button>
 
           <Link
-            to={`/feed/posts/${post.id}`}
+            to={href}
             style={{
               fontSize: 13,
               fontWeight: 500,

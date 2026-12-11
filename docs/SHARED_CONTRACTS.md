@@ -2,7 +2,7 @@
 
 **Contract baseline 1 — 09/12/2026.** [Scope](PROJECT_SPEC.md), [owner file](TEAM_ASSIGNMENT.md), [hiện trạng](IMPLEMENTATION_STATUS.md).
 
-Phần M1 dưới đây mô tả code đã triển khai: **Development implemented — Pending final acceptance.** Kiểm thử SQL/HTTP/SMTP và browser E2E local đã đạt; ca xác minh OTP thủ công không thành công, chưa xác định nguyên nhân, và owner đã hoãn nghiệm thu thủ công cùng tích hợp Supabase shared đến giai đoạn cuối. Test adapter/catcher chỉ phục vụ local, không thuộc API contract hoặc startup production. Các phần ngoài M1 vẫn giữ các phân biệt baseline/đích. Xem [kết quả](IMPLEMENTATION_STATUS.md) và [gate còn mở](ACCEPTANCE_CHECKLIST.md).
+Phần M1 và M2 dưới đây mô tả code đã triển khai: **Development implemented — Pending final acceptance.** Kiểm thử SQL/HTTP/SMTP và browser E2E local đã đạt; owner đã chấp thuận kiến trúc/phát triển M1/M2 và hoãn toàn bộ nghiệm thu thủ công M1/M2 cùng tích hợp Supabase shared đến giai đoạn tích hợp toàn hệ thống (M1 ghi nhận trước đó có ca xác minh OTP thủ công không thành công, chưa xác định nguyên nhân gốc). Test adapter/catcher chỉ phục vụ local, không thuộc API contract hoặc startup production. Các phần ngoài M1/M2 vẫn giữ các phân biệt baseline/đích. Xem [kết quả](IMPLEMENTATION_STATUS.md) và [gate còn mở](ACCEPTANCE_CHECKLIST.md).
 
 ## 1. HTTP, identifiers, errors và pagination (Dev 1)
 
@@ -169,7 +169,7 @@ Academic target mới chỉ **POST/COMMENT/DOCUMENT/COURSE_REVIEW**. Reasons LEA
 
 Visibility đích: PUBLISHED đọc public; HIDDEN_PENDING_REVIEW ẩn khỏi list/detail/interactions thông thường; DELETED là **soft removal** (đừng xóa row). Owner/admin API có thể xem theo quyền; restore ghi PUBLISHED, update accepted pointers/counters/review aggregate/reward theo policy. Report unique reporter-target; tồn tại/visibility target, verified reporter và thresholds phải được test.
 
-**Hiện tại** moderation vẫn `.delete()` học thuật, query sai users/profile và document restore APPROVED; Dev 1 sửa sau, preparation không sửa ngoài retirement. Reports/ledger/history luôn giữ.
+M2 nối report/hide/restore/remove của POST/COMMENT/COURSE_REVIEW vào cùng transaction với trạng thái, counters, accepted-answer và review statistics. Chỉ khôi phục nội dung đang ẩn; không khôi phục bài tác giả đã gỡ. Queue preview M2 đọc `review_content` và không trace danh tính người viết ẩn danh. Workflow quản trị đầy đủ, legacy document integration và trace có audit vẫn thuộc đợt M5. Reports/ledger/history luôn giữ.
 
 Legacy preparation: `/marketplace/*` FE tombstone, API 410; new legacy report/action 410; auto-mod legacy no-op. Admin chỉ dismiss legacy reports để lưu lịch sử (`ARCHIVED_LEGACY`), append `moderation_actions.action_taken='ARCHIVE_LEGACY_REPORT'` (cột VARCHAR hiện có), không restore/remove listing/đổi điểm. Không drop/alter SQL.
 
@@ -194,7 +194,16 @@ Dev 2 gọi **`academicKarmaService`** thay vì tự update users.karma_points/i
 
 No self-reward, no farming qua toggle. Bản đầu không đảo điểm khi unvote/đổi accepted; label là ghi nhận đóng góp một lần, không tổng phiếu hiện thời. Giữ historical ledger cả reward cũ; không tự recalc/trừ điểm giveaway. Restore không tự phát lại reward. Không quota download/tier gate/custom-group privilege; UI có thể hiển thị score/history đơn giản.
 
-Unique hiện tại `(user_id,action_type,reference_type,reference_id)` phù hợp event non-null một lần, **không có voter**. Target Dev 1: insert ledger + delta atomic, duplicate unique skip nhưng lỗi DB khác phải throw; hiện tại swallow mọi lỗi/lost update vẫn tồn tại. Dev 2 test spy cùng signature/constant; không mock thành công trong production. Khi provider chưa xong, hoàn thành module với service call hiện có và đánh dấu integration unverified.
+Unique `(user_id,action_type,reference_type,reference_id)` dedup event non-null một lần, **không có voter**. Shared `recordKarmaTransaction` giữ chữ ký và dùng primitive SQL chung với M2: insert ledger + cộng/trừ điểm trong cùng transaction; duplicate no-op, lỗi khác rollback. M2 giữ eligibility của positive vote hiện có (`UPVOTE` hoặc `HELPFUL`), không thưởng `DOWNVOTE`, không thêm điểm khi đổi giữa hai loại tích cực và không đảo điểm khi bỏ vote/đáp án. Không chạy cân lại Karma lịch sử trong migration. Dev 2 giữ service call hiện có; tích hợp môi trường shared chưa kiểm.
+
+### M2 — API và consistency
+
+- `GET /feed` và `GET /course-reviews/forum/search` trả mảng + `meta.page/limit/total`. `answered=true|false` chỉ lọc QUESTION; forum giữ `onlyAccepted=true` cũ. `scope=COURSE` cần `courseCode` hoặc `courseId`; dùng primary **hoặc** tag hợp lệ. Code rỗng/sai cú pháp: 400; code đúng cú pháp nhưng không có: 404. Tìm chuỗi literal trong title/content, sắp xếp có ID tie-breaker. `comment_count` đếm toàn bộ node PUBLISHED đi được từ root PUBLISHED của post PUBLISHED.
+- `PATCH/DELETE /feed/posts/:postId` cho chủ bài; PATCH chỉ title, `contentBody`, URL `attachments`, `courseTagIds`. `DELETE` trả `{postId}`; đánh dấu owner removal khác moderation, giữ lịch sử. Create cũng nhận `courseTagIds`. Quyền từ session; `permissions` chỉ bật trên nguồn cho phép, không dựa vào tên/ID DTO.
+- Vote giữ `POST …/vote`; gửi `{voteType, set:true}` để đặt trạng thái đích idempotent, `voteType:null` hủy. Client legacy không gửi `set` vẫn toggle theo hành vi cũ; client hiện tại không retry write. DTO trả `currentVote` cho chính viewer. Root answer: PATCH route cũ; `DELETE /feed/posts/:postId/accepted-answer` bỏ chọn. `karmaAwarded` là số điểm thực ghi trong giao dịch, không phải trạng thái delivery.
+- `GET /feed/follows`, `PUT/DELETE /feed/follows/:courseCode`: chỉ verified actor, danh sách riêng, không nhận userId từ client. Follow unknown → 404; unfollow unknown là no-op. Catalog hiện không có cờ archive; FK dọn quan hệ nếu entry bị xóa khỏi catalog theo quy trình M5.
+- Review giữ routes và năm tiêu chí: mặc định anonymous, conflict 409 theo unique key kể cả lecturer null. Aggregate khóa theo course, chỉ PUBLISHED. Không thêm API cho sửa/xóa review cá nhân.
+- Comment/accept gọi provider Dev 2 sau commit, `actorId:null` cho actor ẩn danh. Notification claim theo answer ngăn gửi lại khi đổi/xóa/chọn lại; không bảo đảm delivery/retry sau lỗi. Chưa thay schema notifications hoặc sửa projection lịch sử của Dev 2. Xem [thiết lập M2](M2_COMMUNITY_SETUP.md).
 
 ## 9. UI/demo/test contract
 

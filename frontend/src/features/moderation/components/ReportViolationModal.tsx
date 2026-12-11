@@ -46,7 +46,6 @@ export const ReportViolationModal: React.FC<ReportViolationModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const dialogRef = useDialog(onClose, isOpen);
   const [reasonCode, setReasonCode] = useState<ReportReasonCode>('LEAKED_EXAM');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -55,11 +54,19 @@ export const ReportViolationModal: React.FC<ReportViolationModalProps> = ({
     autoHidden: boolean;
     currentReportCount: number;
   } | null>(null);
+  const handleClose = () => {
+    if (submitting) return;
+    const completed = submittedResult !== null;
+    onClose();
+    if (completed && onSuccess) onSuccess();
+  };
+  const dialogRef = useDialog(handleClose, isOpen);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -74,8 +81,6 @@ export const ReportViolationModal: React.FC<ReportViolationModalProps> = ({
         autoHidden: res.autoHidden,
         currentReportCount: res.currentReportCount,
       });
-
-      if (onSuccess) onSuccess();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể gửi báo cáo vi phạm.');
     } finally {
@@ -112,7 +117,8 @@ export const ReportViolationModal: React.FC<ReportViolationModalProps> = ({
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            disabled={submitting}
+            onClick={handleClose}
             style={{
               background: 'transparent',
               border: 'none',
@@ -151,7 +157,7 @@ export const ReportViolationModal: React.FC<ReportViolationModalProps> = ({
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               style={{
                 marginTop: 10,
                 padding: '9px 18px',
@@ -185,6 +191,7 @@ export const ReportViolationModal: React.FC<ReportViolationModalProps> = ({
 
             {error && (
               <div
+                role="alert"
                 style={{
                   padding: 10,
                   borderRadius: 9,
@@ -268,7 +275,8 @@ export const ReportViolationModal: React.FC<ReportViolationModalProps> = ({
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
               <button
                 type="button"
-                onClick={onClose}
+                disabled={submitting}
+                onClick={handleClose}
                 style={{
                   padding: '9px 16px',
                   borderRadius: 9,

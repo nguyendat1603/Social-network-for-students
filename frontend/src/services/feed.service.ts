@@ -1,13 +1,32 @@
-import { apiRequest } from './api.client';
+import { apiRequest, apiRequestWithMeta } from './api.client';
 import {
   CommentItem,
   FeedScope,
   PostItem,
   PostType,
   VoteType,
+  FollowedCourse,
 } from '../types/feed.types';
 
+export interface AttachmentInput { fileUrl: string; fileName: string; fileType?: string; fileSize?: number }
+export interface EditablePost { title: string; contentBody: string; attachments?: AttachmentInput[]; courseTagIds?: string[] }
+
+export function hasNextPage(meta: Record<string, unknown> | null, page: number, limit: number, received: number) {
+  return typeof meta?.total === 'number' ? page * limit < meta.total : received === limit;
+}
+
 export const feedService = {
+  listPostsPage(params: {
+    scope?: FeedScope; facultyId?: string; courseId?: string; courseCode?: string;
+    postType?: PostType; sort?: 'new' | 'hot' | 'unanswered'; q?: string; page?: number; limit?: number;
+    answered?: boolean;
+  }) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) qs.set(key, String(value));
+    });
+    return apiRequestWithMeta<PostItem[]>(`/feed${qs.toString() ? `?${qs}` : ''}`);
+  },
   listPosts(params: {
     scope?: FeedScope;
     facultyId?: string;
@@ -18,40 +37,21 @@ export const feedService = {
     q?: string;
     page?: number;
     limit?: number;
+    answered?: boolean;
   }) {
-    const qs = new URLSearchParams();
-    if (params.scope) qs.set('scope', params.scope);
-    if (params.facultyId) qs.set('facultyId', params.facultyId);
-    if (params.courseId) qs.set('courseId', params.courseId);
-    if (params.courseCode) qs.set('courseCode', params.courseCode);
-    if (params.postType) qs.set('postType', params.postType);
-    if (params.sort) qs.set('sort', params.sort);
-    if (params.q) qs.set('q', params.q);
-    if (params.page) qs.set('page', String(params.page));
-    if (params.limit) qs.set('limit', String(params.limit));
-
-    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
-    return apiRequest<PostItem[]>(`/feed${queryStr}`);
+    return this.listPostsPage(params).then(result => result.data);
   },
 
   getPostDetail(postId: string) {
     return apiRequest<PostItem>(`/feed/posts/${postId}`);
   },
 
-  createPost(payload: {
+  createPost(payload: EditablePost & {
     feedScope: FeedScope;
     facultyId?: string | null;
     courseId?: string | null;
     postType: PostType;
-    title: string;
-    contentBody: string;
     isAnonymous?: boolean;
-    attachments?: Array<{
-      fileUrl: string;
-      fileName: string;
-      fileType?: string;
-      fileSize?: number;
-    }>;
   }) {
     return apiRequest<PostItem>('/feed/posts', {
       method: 'POST',
@@ -59,7 +59,7 @@ export const feedService = {
     });
   },
 
-  votePost(postId: string, voteType: VoteType) {
+  votePost(postId: string, voteType: VoteType | null) {
     return apiRequest<{
       targetId: string;
       currentVote: VoteType | null;
@@ -68,11 +68,11 @@ export const feedService = {
       helpful_count: number;
     }>(`/feed/posts/${postId}/vote`, {
       method: 'POST',
-      body: JSON.stringify({ voteType }),
+      body: JSON.stringify({ voteType, set: true }),
     });
   },
 
-  voteComment(commentId: string, voteType: VoteType) {
+  voteComment(commentId: string, voteType: VoteType | null) {
     return apiRequest<{
       targetId: string;
       currentVote: VoteType | null;
@@ -81,7 +81,7 @@ export const feedService = {
       helpful_count: number;
     }>(`/feed/comments/${commentId}/vote`, {
       method: 'POST',
-      body: JSON.stringify({ voteType }),
+      body: JSON.stringify({ voteType, set: true }),
     });
   },
 
@@ -102,10 +102,28 @@ export const feedService = {
   acceptAnswer(postId: string, commentId: string) {
     return apiRequest<{
       postId: string;
-      acceptedCommentId: string;
+      acceptedCommentId: string | null;
       karmaAwarded: number;
     }>(`/feed/posts/${postId}/comments/${commentId}/accept`, {
       method: 'PATCH',
     });
+  },
+  updatePost(postId: string, payload: Partial<EditablePost>) {
+    return apiRequest<PostItem>(`/feed/posts/${postId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  },
+  deletePost(postId: string) {
+    return apiRequest<{ postId: string }>(`/feed/posts/${postId}`, { method: 'DELETE' });
+  },
+  clearAcceptedAnswer(postId: string) {
+    return apiRequest<{ postId: string; acceptedCommentId: null; karmaAwarded: number }>(`/feed/posts/${postId}/accepted-answer`, { method: 'DELETE' });
+  },
+  getFollowedCourses() {
+    return apiRequest<FollowedCourse[]>('/feed/follows');
+  },
+  followCourse(code: string) {
+    return apiRequest<{ courseCode: string; followed: boolean }>(`/feed/follows/${encodeURIComponent(code)}`, { method: 'PUT' });
+  },
+  unfollowCourse(code: string) {
+    return apiRequest<{ courseCode: string; followed: boolean }>(`/feed/follows/${encodeURIComponent(code)}`, { method: 'DELETE' });
   },
 };

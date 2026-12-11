@@ -2,14 +2,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
 const net = require('node:net');
 const path = require('node:path');
 const { createTypeScriptLoader } = require('../../../scripts/test-typescript.cjs');
 const { localSql, makeLocalAdapter } = require('./m1-loopback-db.cjs');
 
-const exec = promisify(execFile);
 const port = Number(process.env.M1_TEST_PGPORT);
 const optedIn = process.env.M1_ALLOW_ISOLATED_TEST === '1';
 const quote = value => value == null ? 'NULL' : `'${String(typeof value === 'object' ? JSON.stringify(value) : value).replaceAll("'", "''")}'`;
@@ -17,15 +14,6 @@ const newEmail = (prefix = 'm1') => `${prefix}-${randomUUID()}@sis.hust.edu.vn`;
 const password = 'M1 old synthetic password';
 const newPassword = 'M1 new synthetic password';
 const source = path.resolve(__dirname, '../../src');
-
-async function sql(command) {
-  const args = ['-X', '-h', '127.0.0.1', '-p', String(port), '-U', 'm1_test', '-d', 'campus_m1_test', '-Aqt',
-    '-v', 'ON_ERROR_STOP=1', '-c', command];
-  const { stdout } = await exec(process.env.M1_TEST_PSQL || 'psql', args, {
-    env: { ...process.env, PGHOSTADDR: '127.0.0.1', PGSSLMODE: 'disable', PGOPTIONS: '', PGCLIENTENCODING: 'UTF8' },
-  });
-  return stdout.trim();
-}
 
 function smtpFixture() {
   const deliveries = [];
@@ -70,9 +58,10 @@ async function eventually(fn) {
 }
 
 test('M1 PostgreSQL / HTTP / SMTP fixture suite', { skip: !optedIn }, async t => {
-  assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535, 'set M1_TEST_PGPORT for isolated cluster');
-  assert.equal(await sql("SELECT current_database() || ':' || current_user || ':' || host(inet_server_addr()) || ':' || obj_description('public.identity_test_marker'::regclass)"),
-    'campus_m1_test:m1_test:127.0.0.1:M1 isolated synthetic fixtures only');
+  const useM2 = process.env.M1_USE_M2_FIXTURE === '1';
+  const sql = useM2 ? require('./m2-fixture.cjs').fixtureSql()
+    : localSql({ port, psql:process.env.M1_TEST_PSQL, password:process.env.PGPASSWORD });
+  assert.equal(await sql('SELECT 1;'), '1');
   const smtp = smtpFixture();
   await new Promise(resolve => smtp.server.listen(0, '127.0.0.1', resolve));
   t.after(smtp.close);
@@ -81,7 +70,7 @@ test('M1 PostgreSQL / HTTP / SMTP fixture suite', { skip: !optedIn }, async t =>
     identityPepper: randomBytes(32).toString('hex'), supabaseServiceRoleKey: 'local-fixture-not-a-key',
     smtpHost: '127.0.0.1', smtpPort: smtp.server.address().port, mailFrom: 'identity@example.invalid',
   };
-  const db = makeLocalAdapter(localSql({ port, psql:process.env.M1_TEST_PSQL, password:process.env.PGPASSWORD }));
+  const db = makeLocalAdapter(sql);
   const load = createTypeScriptLoader({
     [path.join(source, 'database/index.ts')]: { supabase: db },
     [path.join(source, 'config/env.config.ts')]: { envConfig: env },

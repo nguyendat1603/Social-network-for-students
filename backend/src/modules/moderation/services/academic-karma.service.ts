@@ -1,6 +1,7 @@
 import { supabase } from '../../../database';
 import { PRIVILEGE_TIERS } from '../../../common/constants/karma-rules.constant';
 import { AppError } from '../../../common/errors/app.error';
+import { communityRpc } from '../../feed/feed.repository';
 import {
   KarmaLeaderboardItem,
   KarmaLeaderboardQuery,
@@ -20,58 +21,14 @@ export class AcademicKarmaService {
     referenceType: string;
     referenceId: string;
   }): Promise<void> {
-    if (params.actorUserId && params.actorUserId === params.userId) {
+    if (params.pointsDelta > 0 && params.actorUserId && params.actorUserId === params.userId) {
       return;
     }
 
-    const { error: ledgerError } = await supabase.from('karma_ledger').insert({
-      user_id: params.userId,
-      action_type: params.actionType,
-      points_delta: params.pointsDelta,
-      reference_type: params.referenceType,
-      reference_id: params.referenceId,
+    await communityRpc<number>('m2_record_karma', {
+      p_user: params.userId, p_actor: params.actorUserId ?? null, p_action: params.actionType,
+      p_delta: params.pointsDelta, p_type: params.referenceType, p_ref: params.referenceId,
     });
-
-    if (ledgerError) {
-      // Unique constraint violation (PostgreSQL 23505) means this one-time reward was already granted
-      if (ledgerError.code === '23505') {
-        return;
-      }
-      throw new AppError(
-        'Không thể ghi nhận giao dịch điểm Karma.',
-        500,
-        'KARMA_LEDGER_ERROR'
-      );
-    }
-
-    const { data: user, error: userFetchError } = await supabase
-      .from('users')
-      .select('karma_points')
-      .eq('id', params.userId)
-      .maybeSingle();
-
-    if (userFetchError) {
-      throw new AppError(
-        'Không thể đọc điểm Karma hiện tại của người dùng.',
-        500,
-        'KARMA_USER_FETCH_ERROR'
-      );
-    }
-
-    if (user) {
-      const { error: userUpdateError } = await supabase
-        .from('users')
-        .update({ karma_points: (user.karma_points || 0) + params.pointsDelta })
-        .eq('id', params.userId);
-
-      if (userUpdateError) {
-        throw new AppError(
-          'Không thể cập nhật tổng điểm Karma của người dùng.',
-          500,
-          'KARMA_USER_UPDATE_ERROR'
-        );
-      }
-    }
   }
 
   getTierForKarma(karmaPoints: number) {

@@ -18,6 +18,9 @@ export class AutoModerationService {
     reasonCode: ReportReasonCode
   ): Promise<{ autoHidden: boolean; reportsCount: number }> {
     if (isRetiredContentTarget(targetType)) return { autoHidden: false, reportsCount: 0 };
+    // Community targets are hidden atomically by m2_submit_report; the unscheduled
+    // legacy sweep must not bypass the owning post/course locks and derived state.
+    if (targetType !== 'DOCUMENT') return { autoHidden: false, reportsCount: 0 };
     // 1. Fetch threshold setting from database, fallback to constants
     const { data: setting } = await supabase
       .from('auto_mod_settings')
@@ -52,75 +55,18 @@ export class AutoModerationService {
     let authorId: string | null = null;
     let contentTitle = 'Nội dung';
 
-    switch (targetType) {
-      case 'POST': {
-        const { data: post } = await supabase
-          .from('posts')
-          .select('id, author_id, title')
-          .eq('id', targetId)
-          .maybeSingle();
-        if (post) {
-          authorId = post.author_id;
-          contentTitle = post.title || 'Bài viết';
-          await supabase
-            .from('posts')
-            .update({ status: 'HIDDEN_PENDING_REVIEW' })
-            .eq('id', targetId);
-        }
-        break;
-      }
-
-      case 'COMMENT': {
-        const { data: comment } = await supabase
-          .from('comments')
-          .select('id, author_id, content_body')
-          .eq('id', targetId)
-          .maybeSingle();
-        if (comment) {
-          authorId = comment.author_id;
-          contentTitle = 'Bình luận';
-          await supabase
-            .from('comments')
-            .update({ status: 'HIDDEN_PENDING_REVIEW' })
-            .eq('id', targetId);
-        }
-        break;
-      }
-
-      case 'DOCUMENT': {
-        const { data: doc } = await supabase
-          .from('documents')
-          .select('id, uploader_id, title')
-          .eq('id', targetId)
-          .maybeSingle();
-        if (doc) {
-          authorId = doc.uploader_id;
-          contentTitle = doc.title || 'Tài liệu';
-          await supabase
-            .from('documents')
-            .update({ status: 'HIDDEN_PENDING_REVIEW' })
-            .eq('id', targetId);
-        }
-        break;
-      }
-
-      case 'COURSE_REVIEW': {
-        const { data: rev } = await supabase
-          .from('course_reviews')
-          .select('id, author_id')
-          .eq('id', targetId)
-          .maybeSingle();
-        if (rev) {
-          authorId = rev.author_id;
-          contentTitle = 'Đánh giá học phần';
-          await supabase
-            .from('course_reviews')
-            .update({ status: 'HIDDEN_PENDING_REVIEW' })
-            .eq('id', targetId);
-        }
-        break;
-      }
-
+    const { data: doc } = await supabase
+      .from('documents')
+      .select('id, uploader_id, title')
+      .eq('id', targetId)
+      .maybeSingle();
+    if (doc) {
+      authorId = doc.uploader_id;
+      contentTitle = doc.title || 'Tài liệu';
+      await supabase
+        .from('documents')
+        .update({ status: 'HIDDEN_PENDING_REVIEW' })
+        .eq('id', targetId);
     }
 
     // 4. Log auto-moderation action

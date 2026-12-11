@@ -1,242 +1,77 @@
-import { supabase } from '../../../database';
-import { KARMA_RULES } from '../../../common/constants/karma-rules.constant';
 import { AuthorViewer, sanitizeAnonymousAuthor } from '../../../common/middlewares/anonymous-context.middleware';
 import { AppError } from '../../../common/utils/response.util';
-import { academicKarmaService } from '../../moderation/services/academic-karma.service';
 import { realtimeNotificationService } from '../../communication/services/realtime-notification.service';
+import { communityRpc } from '../feed.repository';
 import { CreateCommentInput } from '../feed.types';
 import { postEngineService } from './post-engine.service';
 
-export class NestedCommentService {
-  /**
-   * Creates a comment (root or nested reply) on a post.
-   */
-  async createComment(
-    postId: string,
-    authorId: string,
-    input: CreateCommentInput,
-    viewer?: AuthorViewer
-  ) {
-    const { data: post } = await supabase
-      .from('posts')
-      .select('id, title, author_id, comment_count, status')
-      .eq('id', postId)
-      .maybeSingle();
+export interface RawComment extends Record<string, unknown> {
+  id: string;
+  author_id: string;
+  is_anonymous: boolean;
+  parent_comment_id: string | null;
+  profile?: Parameters<typeof sanitizeAnonymousAuthor>[1];
+}
 
-    if (!post || post.status !== 'PUBLISHED') {
-      throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
-    }
+function commentDto(raw: RawComment, viewer?: AuthorViewer, canSelect = false) {
+  const { profile, ...comment } = raw;
+  return {
+    ...sanitizeAnonymousAuthor(comment, profile, viewer),
+    id: comment.id,
+    permissions: { canEdit: false, canDelete: false, canAcceptAnswer: false },
+    viewerOwns: Boolean(viewer?.isVerifiedStudent && comment.author_id === viewer.userId),
+    canBeAccepted: canSelect && !comment.parent_comment_id && comment.author_id !== viewer?.userId,
+  };
+}
 
-    if (input.parentCommentId) {
-      const { data: parent } = await supabase
-        .from('comments')
-        .select('id, post_id, status')
-        .eq('id', input.parentCommentId)
-        .maybeSingle();
+export type PublicComment = ReturnType<typeof commentDto> & { replies: PublicComment[] };
 
-      if (!parent || parent.post_id !== postId || parent.status !== 'PUBLISHED') {
-        throw new AppError(
-          'Bình luận gốc không hợp lệ.',
-          400,
-          'INVALID_PARENT_COMMENT'
-        );
-      }
-    }
-
-    const { sanitizedBody, hasLatex, hasCode } =
-      postEngineService.prepareAcademicContent(input.contentBody);
-
-    const { data: comment, error } = await supabase
-      .from('comments')
-      .insert({
-        post_id: postId,
-        author_id: authorId,
-        parent_comment_id: input.parentCommentId ?? null,
-        content_body: sanitizedBody,
-        has_latex: hasLatex,
-        has_code: hasCode,
-        is_anonymous: Boolean(input.isAnonymous),
-      })
-      .select('*')
-      .single();
-
-    if (error || !comment) {
-      throw new AppError(
-        error?.message || 'Không thể tạo bình luận.',
-        500,
-        'COMMENT_CREATE_ERROR'
-      );
-    }
-
-    await supabase
-      .from('posts')
-      .update({ comment_count: (post.comment_count || 0) + 1 })
-      .eq('id', postId);
-
-    if (post.author_id && post.author_id !== authorId) {
-      await realtimeNotificationService.dispatchNotification({
-        recipientId: post.author_id,
-        actorId: input.isAnonymous ? null : authorId,
-        type: 'POST_REPLY',
-        title: 'Có phản hồi mới trên bài thảo luận của bạn',
-        body: `Bài viết "${post.title}" vừa nhận được một bình luận mới.`,
-        referenceUrl: `/feed/posts/${postId}`,
-      });
-    }
-
-    const { data: profile } = await supabase
-      .from('academic_profiles')
-      .select('*')
-      .eq('user_id', authorId)
-      .maybeSingle();
-
-    return sanitizeAnonymousAuthor(comment, profile, viewer);
-  }
-
-  /**
-   * Builds a nested comment tree for a post with Controlled Anonymity applied.
-   */
-  async getNestedCommentsForPost(postId: string, viewer?: AuthorViewer) {
-    const { data: comments, error } = await supabase
-      .from('comments')
-      .select('*')
-      .eq('post_id', postId)
-      .eq('status', 'PUBLISHED')
-      .order('is_accepted', { ascending: false })
-      .order('created_at', { ascending: true });
-
-    if (error) {
-      throw new AppError(error.message, 500, 'DB_QUERY_ERROR');
-    }
-
-    const rows = comments || [];
-    const authorIds = Array.from(new Set(rows.map((c) => c.author_id)));
-
-    const profileMap = new Map<string, Record<string, any>>();
-    if (authorIds.length > 0) {
-      const { data: profiles } = await supabase
-        .from('academic_profiles')
-        .select('*')
-        .in('user_id', authorIds);
-      for (const p of profiles || []) {
-        profileMap.set(p.user_id, p);
-      }
-    }
-
-    const nodeMap = new Map<string, Record<string, any>>();
-    const roots: Array<Record<string, any>> = [];
-
-    for (const c of rows) {
-      const profile = profileMap.get(c.author_id);
-      const sanitized = sanitizeAnonymousAuthor({ ...c, replies: [] }, profile, viewer);
-      nodeMap.set(c.id, sanitized);
-    }
-
-    for (const c of rows) {
-      const node = nodeMap.get(c.id)!;
-      if (c.parent_comment_id && nodeMap.has(c.parent_comment_id)) {
-        nodeMap.get(c.parent_comment_id)!.replies.push(node);
-      } else {
-        roots.push(node);
-      }
-    }
-
-    return roots;
-  }
-
-  /**
-   * Marks a comment as the "Accepted Answer" for a QUESTION post and grants +15 Karma.
-   */
-  async markAcceptedAnswer(
-    postId: string,
-    commentId: string,
-    requesterUserId: string
-  ) {
-    const { data: post } = await supabase
-      .from('posts')
-      .select('id, author_id, is_anonymous, post_type, accepted_comment_id, status')
-      .eq('id', postId)
-      .maybeSingle();
-
-    if (!post || post.status !== 'PUBLISHED') {
-      throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
-    }
-
-    if (post.author_id !== requesterUserId) {
-      throw new AppError(
-        'Chỉ tác giả của câu hỏi mới có quyền chọn câu trả lời đúng (Accepted Answer).',
-        403,
-        'ONLY_QUESTION_AUTHOR_CAN_ACCEPT'
-      );
-    }
-
-    if (post.post_type !== 'QUESTION') {
-      throw new AppError(
-        'Chỉ bài đăng thuộc loại Hỏi đáp (QUESTION) mới hỗ trợ đánh dấu Accepted Answer.',
-        400,
-        'POST_NOT_A_QUESTION'
-      );
-    }
-
-    const { data: comment } = await supabase
-      .from('comments')
-      .select('id, post_id, author_id, status')
-      .eq('id', commentId)
-      .maybeSingle();
-
-    if (!comment || comment.post_id !== postId || comment.status !== 'PUBLISHED') {
-      throw new AppError(
-        'Bình luận không thuộc bài đăng này.',
-        404,
-        'COMMENT_NOT_FOUND'
-      );
-    }
-
-    // Clear previous accepted answer if any
-    await supabase
-      .from('comments')
-      .update({ is_accepted: false })
-      .eq('post_id', postId);
-
-    await supabase
-      .from('comments')
-      .update({ is_accepted: true })
-      .eq('id', commentId);
-
-    await supabase
-      .from('posts')
-      .update({ accepted_comment_id: commentId })
-      .eq('id', postId);
-
-    await academicKarmaService.recordKarmaTransaction({
-      userId: comment.author_id,
-      actorUserId: requesterUserId,
-      actionType: 'ANSWER_ACCEPTED',
-      pointsDelta: KARMA_RULES.ANSWER_ACCEPTED,
-      referenceType: 'COMMENT',
-      referenceId: commentId,
-    });
-
-    if (comment.author_id !== requesterUserId) {
-      await realtimeNotificationService.dispatchNotification({
-        recipientId: comment.author_id,
-        actorId: post.is_anonymous ? null : requesterUserId,
-        type: 'ANSWER_ACCEPTED',
-        title: 'Câu trả lời của bạn được chọn là Accepted Answer! (+15 Karma)',
-        body: 'Cảm ơn đóng góp học thuật xuất sắc của bạn cho cộng đồng sinh viên.',
-        referenceUrl: `/feed/posts/${postId}`,
-      });
-    }
-
-    return {
-      postId,
-      acceptedCommentId: commentId,
-      karmaAwarded:
-        comment.author_id !== requesterUserId
-          ? KARMA_RULES.ANSWER_ACCEPTED
-          : 0,
-    };
+async function notify(payload: Parameters<typeof realtimeNotificationService.dispatchNotification>[0]) {
+  try {
+    await realtimeNotificationService.dispatchNotification(payload);
+  } catch {
+    // Delivery is best effort. The committed action is not retried or reported as failed.
+    console.warn('[academic-community] notification dispatch failed');
   }
 }
 
-export const nestedCommentService = new NestedCommentService();
+export const nestedCommentService = {
+  thread(rows: RawComment[], viewer?: AuthorViewer, canSelect = false) {
+    const nodes = new Map<string, PublicComment>();
+    for (const raw of rows) nodes.set(raw.id, { ...commentDto(raw, viewer, canSelect), replies: [] });
+    const roots: PublicComment[] = [];
+    for (const raw of rows) {
+      const node = nodes.get(raw.id)!;
+      if (!raw.parent_comment_id) roots.push(node);
+      else nodes.get(raw.parent_comment_id)?.replies.push(node); // Never promote orphaned rows.
+    }
+    return roots;
+  },
+
+  async createComment(postId: string, actor: AuthorViewer, input: CreateCommentInput) {
+    const { sanitizedBody, hasLatex, hasCode } = postEngineService.prepareAcademicContent(input.contentBody);
+    if (!sanitizedBody.trim()) throw new AppError('Nội dung trống.', 400, 'INVALID_CONTENT');
+    const { comment, recipient } = await communityRpc<{ comment: RawComment; recipient: string | null }>(
+      'm2_create_comment', { p_actor: actor.userId, p_post: postId,
+        p_input: { ...input, contentBody: sanitizedBody.trim(), hasLatex, hasCode } });
+    if (recipient) await notify({
+      recipientId: recipient, actorId: comment.is_anonymous ? null : actor.userId,
+      type: 'POST_REPLY', title: 'Có bình luận mới', body: 'Bài viết của bạn có bình luận mới.',
+      referenceUrl: `/feed/posts/${postId}`,
+    });
+    return commentDto(comment, actor);
+  },
+
+  async markAcceptedAnswer(postId: string, commentId: string | null, userId: string) {
+    const { recipient, anonymousActor, ...result } = await communityRpc<{
+      recipient: string | null; anonymousActor: boolean; postId: string;
+      acceptedCommentId: string | null; karmaAwarded: number;
+    }>('m2_accept_answer', { p_actor: userId, p_post: postId, p_comment: commentId });
+    if (recipient) await notify({
+      recipientId: recipient, actorId: anonymousActor ? null : userId, type: 'ANSWER_ACCEPTED',
+      title: 'Câu trả lời được chấp nhận', body: 'Một câu trả lời của bạn đã được chọn.',
+      referenceUrl: `/feed/posts/${postId}`,
+    });
+    return result;
+  },
+};
