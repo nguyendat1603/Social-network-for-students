@@ -1,6 +1,6 @@
 import { supabase } from '../../../database';
 import { AppError } from '../../../common/errors/app.error';
-import { normalizeUserWithProfile } from '../../../common/utils/profile.util';
+import { toPublicGroupUser } from '../study-group.privacy';
 import { CreateGroupDocumentDTO } from '../study-group.types';
 import { groupWorkspaceService } from './group-workspace.service';
 
@@ -28,7 +28,7 @@ export class GroupStorageService {
         *,
         uploader:users!group_documents_uploader_id_fkey(
           id,
-          academic_profile:academic_profiles(full_name, avatar_url, student_code)
+          academic_profile:academic_profiles(full_name, avatar_url)
         )
       `
       )
@@ -36,7 +36,7 @@ export class GroupStorageService {
 
     if (error || !data) {
       throw new AppError(
-        error?.message || 'Không thể lưu tài liệu nhóm',
+        'Không thể lưu liên kết tài liệu nhóm',
         500,
         'GROUP_DOCUMENT_UPLOAD_FAILED'
       );
@@ -46,7 +46,7 @@ export class GroupStorageService {
       ...data,
       uploaded_by: data.uploader_id ?? userId,
       file_size_bytes: data.file_size ?? dto.fileSizeBytes ?? null,
-      uploader: normalizeUserWithProfile(data.uploader),
+      uploader: toPublicGroupUser(data.uploader),
     };
   }
 
@@ -60,7 +60,7 @@ export class GroupStorageService {
         *,
         uploader:users!group_documents_uploader_id_fkey(
           id,
-          academic_profile:academic_profiles(full_name, avatar_url, student_code)
+          academic_profile:academic_profiles(full_name, avatar_url)
         )
       `
       )
@@ -68,15 +68,55 @@ export class GroupStorageService {
       .order('created_at', { ascending: false });
 
     if (error) {
-      throw new AppError(error.message, 500, 'DB_ERROR');
+      throw new AppError('Không thể tải danh sách tài liệu nhóm', 500, 'DB_ERROR');
     }
 
     return (data || []).map((d) => ({
       ...d,
       uploaded_by: d.uploader_id ?? d.uploaded_by,
       file_size_bytes: d.file_size ?? d.file_size_bytes ?? null,
-      uploader: normalizeUserWithProfile(d.uploader),
+      uploader: toPublicGroupUser(d.uploader),
     }));
+  }
+
+  async deleteGroupDocument(groupId: string, docId: string, userId: string) {
+    const membership = await groupWorkspaceService.assertGroupMember(groupId, userId);
+
+    const { data: doc } = await supabase
+      .from('group_documents')
+      .select('id, uploader_id')
+      .eq('id', docId)
+      .eq('group_id', groupId)
+      .maybeSingle();
+
+    if (!doc) {
+      throw new AppError('Không tìm thấy tài liệu nhóm', 404, 'GROUP_DOCUMENT_NOT_FOUND');
+    }
+
+    if (doc.uploader_id !== userId && membership.member_role !== 'LEAD') {
+      throw new AppError(
+        'Chỉ người chia sẻ hoặc Nhóm trưởng mới được gỡ liên kết tài liệu này.',
+        403,
+        'FORBIDDEN'
+      );
+    }
+
+    const { error } = await supabase
+      .from('group_documents')
+      .delete()
+      .eq('id', docId)
+      .eq('group_id', groupId);
+
+    if (error) {
+      throw new AppError('Không thể gỡ tài liệu nhóm', 500, 'GROUP_DOCUMENT_DELETE_FAILED');
+    }
+
+    return {
+      deleted: true,
+      id: docId,
+      externalFileNote:
+        'Đã gỡ liên kết khỏi danh sách tài liệu nhóm. Quyền truy cập tệp trên dịch vụ lưu trữ bên ngoài không bị thu hồi tự động.',
+    };
   }
 }
 

@@ -12,16 +12,39 @@ router.get('/hierarchy', (req, res, next) =>
 router.get('/', (req, res, next) =>
   resourceHubController.listResources(req, res, next)
 );
+
+// Protected Verified Student Own Resource Management (must be before /:docId)
+router.get(
+  '/mine',
+  authMiddleware,
+  verifiedStudentMiddleware,
+  (req, res, next) => resourceHubController.listMyResources(req, res, next)
+);
+
 router.get('/:docId', (req, res, next) =>
   resourceHubController.getDetail(req, res, next)
 );
 
-// Protected Verified Student Upload, Download & Reliability Voting
+// Protected Verified Student Share, Own Edit/Soft-Remove, Download & Voting
 router.post(
   '/upload',
   authMiddleware,
   verifiedStudentMiddleware,
   (req, res, next) => resourceHubController.uploadResource(req, res, next)
+);
+
+router.patch(
+  '/:docId',
+  authMiddleware,
+  verifiedStudentMiddleware,
+  (req, res, next) => resourceHubController.updateOwnedResource(req, res, next)
+);
+
+router.delete(
+  '/:docId',
+  authMiddleware,
+  verifiedStudentMiddleware,
+  (req, res, next) => resourceHubController.deleteOwnedResource(req, res, next)
 );
 
 router.post(

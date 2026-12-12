@@ -28,10 +28,18 @@ export const MessengerPage: React.FC = () => {
     setSearchParams({ convId: id }, { replace: true });
   };
   const messageVersion = useRef(0);
-  const [messageState, setMessageState] = useState<{ id: string; items: ChatMessageItem[] } | null>(null);
+  const [messageState, setMessageState] = useState<{
+    id: string;
+    items: ChatMessageItem[];
+    hasMore: boolean;
+    nextCursor: string | null;
+  } | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const messages = messageState?.id === selectedConvId ? messageState.items : [];
+  const hasMoreOlder = messageState?.id === selectedConvId ? messageState.hasMore : false;
+  const nextCursor = messageState?.id === selectedConvId ? messageState.nextCursor : null;
 
-  const loadConversations = async () => {
+  const loadConversations = async (silent = false) => {
     const version = ++conversationVersion.current;
     try {
       const list = await communicationService.listConversations();
@@ -41,18 +49,68 @@ export const MessengerPage: React.FC = () => {
         selectConversation(list[0].id);
       }
     } catch (err) {
-      if (mounted.current && version === conversationVersion.current) setStatusError(err instanceof Error ? err.message : 'Không thể tải dữ liệu. Vui lòng thử lại.');
+      if (!silent && mounted.current && version === conversationVersion.current) {
+        setStatusError(err instanceof Error ? err.message : 'Không thể tải dữ liệu. Vui lòng thử lại.');
+      }
     }
   };
 
-  const loadMessages = async (convId: string) => {
+  const loadMessages = async (convId: string, options?: { silent?: boolean; mergeTail?: boolean }) => {
     if (!mounted.current || selected.current !== convId) return;
     const version = ++messageVersion.current;
     try {
-      const list = await communicationService.listMessages(convId);
-      if (mounted.current && selected.current === convId && version === messageVersion.current) { setMessageState({ id: convId, items: list }); setStatusError(''); }
+      const { items, meta } = await communicationService.listMessagesWithMeta(convId);
+      if (mounted.current && selected.current === convId && version === messageVersion.current) {
+        setMessageState((prev) => {
+          if (options?.mergeTail && prev && prev.id === convId && prev.items.length > items.length) {
+            const existingIds = new Set(prev.items.map((m) => m.id));
+            const appended = items.filter((m) => !existingIds.has(m.id));
+            return {
+              ...prev,
+              items: appended.length > 0 ? [...prev.items, ...appended] : prev.items,
+            };
+          }
+          return {
+            id: convId,
+            items,
+            hasMore: meta.hasMore,
+            nextCursor: meta.nextCursor,
+          };
+        });
+        if (!options?.silent) setStatusError('');
+      }
     } catch (err) {
-      if (mounted.current && selected.current === convId && version === messageVersion.current) setStatusError(err instanceof Error ? err.message : 'Không thể tải dữ liệu. Vui lòng thử lại.');
+      if (!options?.silent && mounted.current && selected.current === convId && version === messageVersion.current) {
+        setStatusError(err instanceof Error ? err.message : 'Không thể tải dữ liệu. Vui lòng thử lại.');
+      }
+    }
+  };
+
+  const loadOlderMessages = async () => {
+    if (!selectedConvId || !nextCursor || loadingOlder) return;
+    const convId = selectedConvId;
+    const version = messageVersion.current;
+    setLoadingOlder(true);
+    try {
+      const { items: olderItems, meta } = await communicationService.listMessagesWithMeta(convId, nextCursor);
+      if (!mounted.current || selected.current !== convId || version !== messageVersion.current) return;
+      setMessageState((prev) => {
+        if (!prev || prev.id !== convId) return prev;
+        const existingIds = new Set(prev.items.map((m) => m.id));
+        const uniqueOlder = olderItems.filter((m) => !existingIds.has(m.id));
+        return {
+          id: convId,
+          items: [...uniqueOlder, ...prev.items],
+          hasMore: meta.hasMore,
+          nextCursor: meta.nextCursor,
+        };
+      });
+    } catch (err) {
+      if (mounted.current && selected.current === convId) {
+        setStatusError(err instanceof Error ? err.message : 'Không thể tải tin nhắn cũ hơn.');
+      }
+    } finally {
+      if (mounted.current) setLoadingOlder(false);
     }
   };
 
@@ -69,6 +127,16 @@ export const MessengerPage: React.FC = () => {
       loadMessages(selectedConvId);
     }
     return () => { messageVersion.current++; };
+  }, [selectedConvId]);
+
+  useEffect(() => {
+    if (!selectedConvId) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || selected.current !== selectedConvId) return;
+      void loadMessages(selectedConvId, { silent: true, mergeTail: true });
+      void loadConversations(true);
+    }, 15000);
+    return () => window.clearInterval(timer);
   }, [selectedConvId]);
 
   const activeConversation =
@@ -128,6 +196,14 @@ export const MessengerPage: React.FC = () => {
           conversation={activeConversation}
           messages={messages}
           currentUserId={user?.userId}
+          hasMoreOlder={hasMoreOlder}
+          loadingOlder={loadingOlder}
+          onLoadOlder={loadOlderMessages}
+          onRefresh={async () => {
+            if (!selectedConvId) return;
+            await loadMessages(selectedConvId);
+            await loadConversations();
+          }}
           onSendMessage={async (payload) => {
             if (!selectedConvId) return;
             await communicationService.sendMessage(selectedConvId, payload);

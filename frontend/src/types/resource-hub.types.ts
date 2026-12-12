@@ -5,6 +5,8 @@ export type DocumentType =
   | 'LECTURE_SLIDE'
   | 'SUMMARY_NOTE';
 
+export type DocumentStatus = 'PUBLISHED' | 'HIDDEN_PENDING_REVIEW' | 'DELETED';
+
 export interface DocumentItem {
   id: string;
   uploader_id: string;
@@ -22,14 +24,22 @@ export interface DocumentItem {
   download_count: number;
   upvote_count: number;
   downvote_count: number;
+  status?: DocumentStatus;
   created_at: string;
   faculty?: { id: string; code: string; name: string };
   course?: { id: string; code: string; name: string };
   uploader?: {
     user_id?: string;
     full_name: string;
+    avatar_url?: string | null;
     student_code?: string | null;
   };
+}
+
+export interface ResourcePaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
 }
 
 export interface HierarchyFacultyNode {

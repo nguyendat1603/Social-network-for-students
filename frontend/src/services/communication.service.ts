@@ -1,7 +1,8 @@
-import { apiRequest } from './api.client';
+import { apiRequest, apiRequestWithMeta } from './api.client';
 import {
   ChatMessageItem,
   ConversationItem,
+  MessagePaginationMeta,
   MessageType,
   NotificationItem,
 } from '../types/communication.types';
@@ -28,6 +29,28 @@ export const communicationService = {
     return apiRequest<ChatMessageItem[]>(
       `/communication/conversations/${conversationId}/messages${queryStr}`
     );
+  },
+
+  async listMessagesWithMeta(conversationId: string, cursor?: string, limit?: number): Promise<{
+    items: ChatMessageItem[];
+    meta: MessagePaginationMeta;
+  }> {
+    const query = new URLSearchParams();
+    if (cursor) query.set('cursor', cursor);
+    if (limit) query.set('limit', String(limit));
+    const qs = query.toString();
+    const res = await apiRequestWithMeta<ChatMessageItem[]>(
+      `/communication/conversations/${conversationId}/messages${qs ? `?${qs}` : ''}`
+    );
+    const rawMeta = res.meta as Partial<MessagePaginationMeta> | null;
+    return {
+      items: res.data || [],
+      meta: {
+        limit: Number(rawMeta?.limit || limit || 50),
+        hasMore: Boolean(rawMeta?.hasMore),
+        nextCursor: typeof rawMeta?.nextCursor === 'string' ? rawMeta.nextCursor : null,
+      },
+    };
   },
 
   sendMessage(

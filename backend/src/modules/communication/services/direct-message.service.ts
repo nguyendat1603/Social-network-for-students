@@ -1,6 +1,8 @@
 import { supabase } from '../../../database';
 import { AppError } from '../../../common/errors/app.error';
 
+const ALLOWED_DM_STATUSES = new Set(['ACTIVE', 'WARNED']);
+
 export class DirectMessageService {
   /**
    * Computes deterministic pair key `min(userA, userB):max(userA, userB)`
@@ -19,21 +21,30 @@ export class DirectMessageService {
       throw new AppError('Không thể tự nhắn tin cho chính mình', 400, 'SELF_MESSAGE_NOT_ALLOWED');
     }
 
-    // Verify target user exists
-    const { data: targetUser } = await supabase
+    // Verify target user exists, is ACTIVE/WARNED, and is a Verified Student (SHARED_CONTRACTS §3)
+    const { data: targetUser, error: targetErr } = await supabase
       .from('users')
-      .select(
-        `
-        id,
-        is_verified_student,
-        academic_profile:academic_profiles(full_name, avatar_url, student_code)
-      `
-      )
+      .select('id, status, is_verified_student')
       .eq('id', targetUserId)
       .maybeSingle();
 
+    if (targetErr) {
+      throw new AppError('Không thể kiểm tra người nhận tin nhắn', 500, 'DB_ERROR');
+    }
+
     if (!targetUser) {
       throw new AppError('Không tìm thấy sinh viên nhận tin nhắn', 404, 'USER_NOT_FOUND');
+    }
+
+    if (
+      !targetUser.is_verified_student ||
+      (targetUser.status && !ALLOWED_DM_STATUSES.has(targetUser.status))
+    ) {
+      throw new AppError(
+        'Người nhận hiện chưa được xác thực sinh viên hoặc không khả dụng để nhận tin nhắn.',
+        403,
+        'TARGET_USER_UNAVAILABLE'
+      );
     }
 
     const pairKey = this.getPairKey(currentUserId, targetUserId);
@@ -56,14 +67,27 @@ export class DirectMessageService {
         .select('*')
         .single();
 
-      if (createError || !created) {
-        throw new AppError(
-          createError?.message || 'Không thể khởi tạo cuộc trò chuyện 1-1',
-          500,
-          'CONVERSATION_CREATE_FAILED'
-        );
+      if (createError) {
+        // Handle concurrent DM creation race on unique direct_pair_key
+        if (createError.code === '23505') {
+          const { data: raced } = await supabase
+            .from('conversations')
+            .select('*')
+            .eq('type', 'DIRECT')
+            .eq('direct_pair_key', pairKey)
+            .maybeSingle();
+          conversation = raced;
+        }
+        if (!conversation) {
+          throw new AppError(
+            'Không thể khởi tạo cuộc trò chuyện 1-1',
+            500,
+            'CONVERSATION_CREATE_FAILED'
+          );
+        }
+      } else {
+        conversation = created;
       }
-      conversation = created;
 
       await supabase.from('conversation_participants').upsert(
         [

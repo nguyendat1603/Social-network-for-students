@@ -1,5 +1,11 @@
-export type ConversationType = 'DIRECT' | 'PROJECT_GROUP' | 'COURSE_GROUP';
+export type ConversationType = 'DIRECT' | 'PROJECT_GROUP' | 'COURSE_CHANNEL';
 export type MessageType = 'TEXT' | 'FILE' | 'SYSTEM';
+
+export interface MessagePaginationMeta {
+  limit: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
 export type NotificationType =
   | 'POST_REPLY'
   | 'ANSWER_ACCEPTED'
@@ -24,7 +30,7 @@ export interface ConversationItem {
   type: ConversationType;
   title?: string | null;
   study_group_id?: string | null;
-  course_id?: number | null;
+  course_id?: string | number | null;
   direct_pair_key?: string | null;
   last_message_at: string;
   created_at: string;

@@ -3,19 +3,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MainLayout } from '../../../components/layout/MainLayout';
 import { studyGroupService } from '../../../services/study-group.service';
 import { resourceHubService } from '../../../services/resource-hub.service';
-import { StudyGroupItem, TargetGradeGoal } from '../../../types/study-group.types';
+import {
+  StudyGroupItem,
+  StudyGroupPaginationMeta,
+  TargetGradeGoal,
+} from '../../../types/study-group.types';
 import { TeamRecruitmentCard } from '../components/TeamRecruitmentCard';
 import { CreateRecruitmentModal } from '../components/CreateRecruitmentModal';
 import { TeamApplicationDrawer } from '../components/TeamApplicationDrawer';
 
 export const TeammateMatchingPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
-  const code = params.get('code') || params.get('courseCode');
+  const code = params.get('code');
   const [groups, setGroups] = useState<StudyGroupItem[]>([]);
-  const [courses, setCourses] = useState<Array<{ id: string | number; code: string; name: string }>>([]);
+  const [courses, setCourses] = useState<Array<{ id: string; code: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<StudyGroupPaginationMeta | null>(null);
 
-  const courseId = courses.find(course => course.code === code)?.id;
+  const courseId = courses.find((course) => course.code === code)?.id;
   const [error, setError] = useState('');
   const requestVersion = useRef(0);
   const [targetGrade, setTargetGrade] = useState<TargetGradeGoal | ''>('');
@@ -37,25 +43,41 @@ export const TeammateMatchingPage: React.FC = () => {
       setCourses(
         (hierarchy || []).flatMap((f) =>
           (f.courses || []).map((c) => ({
-            id: c.id,
+            id: String(c.id),
             code: c.code,
             name: c.name,
           }))
         )
       );
-      const scopedCourse = hierarchy.flatMap(faculty => faculty.courses || []).find(course => course.code === code);
-      if (code && !scopedCourse) throw new Error('Không tìm thấy học phần. Vui lòng chọn học phần hợp lệ trong danh sách.');
-      const groupList = await studyGroupService.listStudyGroups({
-        courseId: code ? scopedCourse!.id : undefined,
+      const scopedCourse = hierarchy
+        .flatMap((faculty) => faculty.courses || [])
+        .find((course) => course.code === code);
+      if (code && !scopedCourse) {
+        throw new Error(
+          'Không tìm thấy học phần. Vui lòng chọn học phần hợp lệ trong danh sách.'
+        );
+      }
+      const res = await studyGroupService.listStudyGroupsWithMeta({
+        courseId: code ? String(scopedCourse!.id) : undefined,
         targetGrade: targetGrade || undefined,
         roleName: roleName || undefined,
         onlyRecruiting,
         search: search || undefined,
+        page,
+        limit: 20,
       });
-      if (version === requestVersion.current) setGroups(groupList);
-
+      if (version === requestVersion.current) {
+        setGroups(res.items);
+        setMeta(res.meta);
+      }
     } catch (err) {
-      if (version === requestVersion.current) setError(err instanceof Error ? err.message : 'Không thể tải nhóm học. Vui lòng thử lại.');
+      if (version === requestVersion.current) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Không thể tải nhóm học. Vui lòng thử lại.'
+        );
+      }
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
@@ -63,8 +85,14 @@ export const TeammateMatchingPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
-    return () => { requestVersion.current++; };
-  }, [code, targetGrade, onlyRecruiting]);
+    return () => {
+      requestVersion.current++;
+    };
+  }, [code, targetGrade, onlyRecruiting, page]);
+
+  const totalPages = meta
+    ? Math.max(1, Math.ceil(meta.total / Math.max(1, meta.limit)))
+    : 1;
 
   return (
     <MainLayout pageClassName="campus-page campus-groups">
@@ -75,15 +103,17 @@ export const TeammateMatchingPage: React.FC = () => {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
             background: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: 20,
+            borderRadius: 16,
             padding: 20,
           }}
         >
           <div>
             <h1 style={{ margin: 0, fontSize: 22, color: 'var(--text-primary)' }}>
-              Nhóm học & đồ án
+              🤝 Tìm Nhóm &amp; Quản lý Đồ án (Teammate Matching)
             </h1>
             <p
               style={{
@@ -92,7 +122,7 @@ export const TeammateMatchingPage: React.FC = () => {
                 color: 'var(--text-secondary)',
               }}
             >
-              Tìm đồng đội cùng mục tiêu điểm số (A+/A), đúng kỹ năng chuyên môn (Backend, Frontend, Embedded) và quản lý tiến độ trên Mini-Kanban.
+              Tìm đồng đội cùng mục tiêu điểm số (A+/A), đúng kỹ năng chuyên môn và quản lý tiến độ nhóm trên Mini-Kanban.
             </p>
           </div>
           <button
@@ -118,22 +148,28 @@ export const TeammateMatchingPage: React.FC = () => {
           style={{
             background: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: 20,
+            borderRadius: 16,
             padding: 14,
             display: 'grid',
-            gridTemplateColumns: '1.3fr 1fr 1fr 1fr auto',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
             gap: 10,
             alignItems: 'center',
           }}
         >
           <input
+            aria-label="Tìm nhóm học"
             placeholder="Tìm theo tên nhóm hoặc đề tài..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && loadData()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setPage(1);
+                loadData();
+              }
+            }}
             style={{
               padding: '9px 12px',
-              borderRadius: 20,
+              borderRadius: 14,
               background: '#ffffff',
               border: '1px solid var(--border-color)',
               color: 'var(--color-charcoal-ink)',
@@ -141,18 +177,20 @@ export const TeammateMatchingPage: React.FC = () => {
             }}
           />
 
-          <select aria-label="Học phần"
+          <select
+            aria-label="Lọc theo học phần"
             value={courseId || ''}
             onChange={(e) => {
+              setPage(1);
               const next = new URLSearchParams(params);
-              const course = courses.find(item => String(item.id) === e.target.value);
-              if (course) next.set('code', course.code); else next.delete('code');
-              next.delete('courseCode');
+              const course = courses.find((item) => String(item.id) === e.target.value);
+              if (course) next.set('code', course.code);
+              else next.delete('code');
               setParams(next);
             }}
             style={{
               padding: '9px 10px',
-              borderRadius: 20,
+              borderRadius: 14,
               background: '#ffffff',
               border: '1px solid var(--border-color)',
               color: 'var(--color-charcoal-ink)',
@@ -167,12 +205,16 @@ export const TeammateMatchingPage: React.FC = () => {
             ))}
           </select>
 
-          <select aria-label="Mục tiêu điểm"
+          <select
+            aria-label="Mục tiêu điểm"
             value={targetGrade}
-            onChange={(e) => setTargetGrade(e.target.value as TargetGradeGoal | '')}
+            onChange={(e) => {
+              setPage(1);
+              setTargetGrade(e.target.value as TargetGradeGoal | '');
+            }}
             style={{
               padding: '9px 10px',
-              borderRadius: 20,
+              borderRadius: 14,
               background: '#ffffff',
               border: '1px solid var(--border-color)',
               color: 'var(--color-charcoal-ink)',
@@ -187,13 +229,19 @@ export const TeammateMatchingPage: React.FC = () => {
           </select>
 
           <input
+            aria-label="Lọc theo vị trí tuyển"
             placeholder="Lọc vị trí (Backend, AI...)"
             value={roleName}
             onChange={(e) => setRoleName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && loadData()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setPage(1);
+                loadData();
+              }
+            }}
             style={{
               padding: '9px 12px',
-              borderRadius: 20,
+              borderRadius: 14,
               background: '#ffffff',
               border: '1px solid var(--border-color)',
               color: 'var(--color-charcoal-ink)',
@@ -214,14 +262,24 @@ export const TeammateMatchingPage: React.FC = () => {
             <input
               type="checkbox"
               checked={onlyRecruiting}
-              onChange={(e) => setOnlyRecruiting(e.target.checked)}
+              onChange={(e) => {
+                setPage(1);
+                setOnlyRecruiting(e.target.checked);
+              }}
             />
             Đang tuyển
           </label>
         </div>
 
         {/* List */}
-        {error && <div role="alert" className="campus-error">{error} <button type="button" onClick={loadData}>Thử lại</button></div>}
+        {error && (
+          <div role="alert" className="campus-error">
+            {error}{' '}
+            <button type="button" onClick={loadData}>
+              Thử lại
+            </button>
+          </div>
+        )}
         {error ? null : loading ? (
           <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}>
             Đang tải danh sách nhóm đồ án...
@@ -231,7 +289,7 @@ export const TeammateMatchingPage: React.FC = () => {
             style={{
               background: 'var(--bg-secondary)',
               border: '1px solid var(--border-color)',
-              borderRadius: 20,
+              borderRadius: 16,
               padding: 36,
               textAlign: 'center',
               color: 'var(--text-secondary)',
@@ -240,23 +298,52 @@ export const TeammateMatchingPage: React.FC = () => {
             Chưa có nhóm đồ án nào khớp bộ lọc. Hãy là người đầu tiên khởi tạo nhóm!
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {groups.map((group) => (
-              <TeamRecruitmentCard
-                key={group.id}
-                group={group}
-                onApplyClick={(g) => setSelectedGroupForApply(g)}
-              />
-            ))}
-          </div>
+          <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {groups.map((group) => (
+                <TeamRecruitmentCard
+                  key={group.id}
+                  group={group}
+                  onApplyClick={(g) => setSelectedGroupForApply(g)}
+                />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  gap: 12,
+                }}
+              >
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  ← Trang trước
+                </button>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                  Trang {page} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Trang sau →
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
       <CreateRecruitmentModal
-        key={`${isCreateOpen}-${courseId || 'all'}`}
         isOpen={isCreateOpen}
         courses={courses}
-        defaultCourseId={courseId}
         onClose={() => setIsCreateOpen(false)}
         onSubmit={async (payload) => {
           await studyGroupService.createStudyGroup(payload);
