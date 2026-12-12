@@ -57,4 +57,5 @@ export const envConfig = {
   smtpUser: (process.env.SMTP_USER || '').trim(),
   smtpPass: process.env.SMTP_PASS || '',
   mailFrom: (process.env.MAIL_FROM || '').trim(),
+  brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
 };
