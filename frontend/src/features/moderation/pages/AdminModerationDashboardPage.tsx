@@ -289,6 +289,7 @@ export const AdminModerationDashboardPage: React.FC = () => {
               <ModerationQueueTable
                 items={queueItems}
                 meta={queueMeta}
+                actorId={user?.userId}
                 loading={loading}
                 onPageChange={setQueuePage}
                 onResolve={handleResolve}

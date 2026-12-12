@@ -36,6 +36,7 @@ const reasons: Record<string, string> = {
   CONTENT_NOT_HIDDEN: 'Chỉ có thể khôi phục nội dung đang tạm ẩn chờ kiểm duyệt.',
   CONTENT_CANNOT_BE_RESTORED: 'Không thể khôi phục nội dung đã bị gỡ vĩnh viễn hoặc tác giả đã tự gỡ.',
   INVALID_CONTENT_STATE: 'Trạng thái hiện tại của nội dung không cho phép thao tác này.',
+  SELF_MODERATION_FORBIDDEN: 'Nhân sự quản trị không thể tự bác bỏ báo cáo hoặc tự khôi phục nội dung của chính mình.',
 };
 
 /** Internal server-to-PostgREST boundary. Only allowlisted domain errors cross HTTP. */

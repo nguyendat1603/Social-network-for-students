@@ -54,3 +54,10 @@ Giữ local `.gitignore`/env/`locals/` cá nhân ngoài commit; không dùng `gi
 3. Tích hợp vào main/staging theo thứ tự: Dev 1 auth/status/catalog/contracts trước; Dev 2 consumer tương thích sau. Có thể merge từng slice, không đợi toàn bộ module mới test.
 4. Chạy lại typecheck/build/baseline, tests module và DB integration trên staging đã duyệt; manual checklist hai user/role/mobile/anonymous/chat/moderation.
 5. Owner ký acceptance; build/demo xanh **không thay nghiệm thu thật**. Preparation branch chỉ chuẩn bị nền, không xác nhận backlog đã xong.
+
+## 6. Final Release & Deployment Responsibility Assignment (Post-Integration)
+
+With all five application modules and 33 feature groups implemented and locally integrated on `integration/full-system` (preserving each developer's historical module ownership above), the project owner finalized the remaining release and deployment responsibilities:
+
+- **Developer 1 (Minh) — Completed:** Application source code, security hardening and defect resolution, automated regression/PostgreSQL verification, deployment-related source configuration (`.vercelignore`, `backend/src/config/env.config.ts`, `frontend/src/config/api.config.ts`, `.env.example` templates, safe initial admin SQL template), Git publication on `integration/full-system`, and authoritative technical documentation including [DEPLOYMENT_HANDOFF.md](DEPLOYMENT_HANDOFF.md). Developer 1 does not register cloud hosting accounts, manage infrastructure credentials, or operate shared deployments.
+- **Developer 2 (Dat) — Active Deployment Owner:** All external accounts and infrastructure; administration of the existing shared Supabase project `mxh-hssv`; database backup, restore rehearsal, preflight/postflight execution, and versioned migration rollout; backend hosting selection and provisioning; existing Vercel project `campus-social-students` frontend hosting and same-origin API rewrite; SMTP account and HUST OTP configuration; production environment variables and credentials; live website deployment and verification; and publishing [DEPLOYMENT_RESULT.md](DEPLOYMENT_RESULT.md).

@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Backend API for Student Social Network (MXH_HSSV) powered by Supabase Online PostgreSQL",
   "main": "dist/server.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",

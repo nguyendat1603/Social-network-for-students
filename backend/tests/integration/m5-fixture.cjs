@@ -80,9 +80,13 @@ async function setup({ upgrade = isUpgradeCheck } = {}) {
   const sql = fixtureSql(port);
   assert.equal(await sql('SELECT 1;'), '1');
   const initialized = await sql(fullSystem
-    ? "SELECT to_regprocedure('public.campus_document_vote(uuid,uuid,public.vote_type)') IS NOT NULL;"
+    ? "SELECT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='chk_conversations_project_group_has_group' AND conrelid=to_regclass('public.conversations'));"
     : "SELECT to_regprocedure('public.m5_moderation_queue(uuid,jsonb)') IS NOT NULL;");
   if (initialized === 't') return;
+  if (fullSystem && await sql("SELECT to_regprocedure('public.campus_document_vote(uuid,uuid,public.vote_type)') IS NOT NULL;") === 't') {
+    await sql(integrationMigration('202612121200_release_hardening.sql'), { diagnostics: true });
+    return;
+  }
   assert.equal(await sql("SELECT to_regclass('public.users') IS NULL;"), 't',
     'Partially configured fixture; do not rerun setup on existing data');
 
@@ -143,6 +147,13 @@ async function setup({ upgrade = isUpgradeCheck } = {}) {
     if (partialCheck) await sql(dev2Migration(), { diagnostics: true });
     if (upgrade || partialCheck) await sql(`
       ALTER TABLE public.notifications DROP COLUMN reference_url;
+      GRANT SELECT (email, password_hash) ON public.users TO anon, authenticated;
+      GRANT SELECT (student_code, anonymous_handle) ON public.academic_profiles TO anon, authenticated;
+      GRANT SELECT (otp_hash, edu_email) ON public.student_verifications TO anon, authenticated;
+      GRANT SELECT (skill_name) ON public.user_skills TO anon, authenticated;
+      GRANT SELECT (refresh_hash) ON public.identity_sessions TO anon, authenticated;
+      GRANT SELECT (refresh_hash) ON public.identity_spent_refresh TO anon, authenticated;
+      GRANT SELECT (key, hits) ON public.identity_rate_limits TO anon, authenticated;
       GRANT SELECT (file_url) ON public.documents TO anon;
       GRANT SELECT (archive_reason) ON public.courses TO authenticated;
       INSERT INTO public.study_groups(name,course_id,semester,leader_id)
@@ -159,7 +170,15 @@ async function setup({ upgrade = isUpgradeCheck } = {}) {
         FROM public.users u,public.posts p WHERE u.email='m5-up-2@local.invalid';
     `, { diagnostics: true });
     await sql(integrationMigration('202612120900_integration_full_system.sql'), { diagnostics: true });
-    assert.equal(await sql(`SELECT NOT has_column_privilege('anon','public.documents','file_url','SELECT')
+    await sql(integrationMigration('202612121200_release_hardening.sql'), { diagnostics: true });
+    assert.equal(await sql(`SELECT NOT has_any_column_privilege('anon','public.users','SELECT')
+      AND NOT has_any_column_privilege('authenticated','public.academic_profiles','SELECT')
+      AND NOT has_any_column_privilege('anon','public.student_verifications','SELECT')
+      AND NOT has_any_column_privilege('authenticated','public.user_skills','SELECT')
+      AND NOT has_any_column_privilege('anon','public.identity_sessions','SELECT')
+      AND NOT has_any_column_privilege('authenticated','public.identity_spent_refresh','SELECT')
+      AND NOT has_any_column_privilege('anon','public.identity_rate_limits','SELECT')
+      AND NOT has_column_privilege('anon','public.documents','file_url','SELECT')
       AND NOT has_column_privilege('authenticated','public.courses','archive_reason','SELECT')
       AND NOT has_function_privilege('anon','public.campus_workspace(uuid,uuid,boolean)','EXECUTE')
       AND has_function_privilege('service_role','public.campus_workspace(uuid,uuid,boolean)','EXECUTE');`), 't');

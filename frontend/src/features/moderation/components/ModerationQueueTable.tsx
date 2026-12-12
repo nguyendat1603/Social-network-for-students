@@ -10,6 +10,7 @@ import styles from '../ModerationAdmin.module.css';
 interface ModerationQueueTableProps {
   items: ModerationQueueItem[];
   meta: PaginationMeta;
+  actorId?: string;
   loading?: boolean;
   onPageChange: (nextPage: number) => void;
   onResolve: (
@@ -55,6 +56,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
   items,
   meta,
+  actorId,
   loading = false,
   onPageChange,
   onResolve,
@@ -135,6 +137,7 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
           const isAnonymous = Boolean(item.target_content?.is_anonymous);
           const canTrace = Boolean(item.target_content?.can_trace_anonymous) && !retired;
           const ownerRemoved = Boolean(item.target_content?.owner_removed);
+          const isOwnNamedContent = Boolean(!isAnonymous && actorId && item.target_content?.author_id === actorId);
 
           return (
             <article key={`${item.target_type}:${item.target_id}`} className={styles.card}>
@@ -270,7 +273,7 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
                       </button>
                     )}
 
-                    {hasPending && (
+                    {hasPending && !isOwnNamedContent && (
                       <button
                         type="button"
                         onClick={() =>
@@ -297,7 +300,7 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
                       </button>
                     )}
 
-                    {!hasPending && status === 'HIDDEN_PENDING_REVIEW' && (
+                    {!hasPending && status === 'HIDDEN_PENDING_REVIEW' && !isOwnNamedContent && (
                       <button
                         type="button"
                         onClick={() =>
@@ -315,6 +318,12 @@ export const ModerationQueueTable: React.FC<ModerationQueueTableProps> = ({
                       >
                         ↩ Khôi phục nội dung
                       </button>
+                    )}
+
+                    {isOwnNamedContent && (hasPending || status === 'HIDDEN_PENDING_REVIEW') && (
+                      <span className={`${styles.badge} ${styles.badgeMuted}`}>
+                        Nội dung của bạn — cần nhân sự khác bác bỏ/khôi phục
+                      </span>
                     )}
 
                     {status !== 'DELETED' && (

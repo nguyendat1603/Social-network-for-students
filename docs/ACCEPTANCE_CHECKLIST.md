@@ -2,7 +2,7 @@
 
 Checklist là **yêu cầu đích**, không dấu “đã hoàn thành”. [Status](IMPLEMENTATION_STATUS.md) ghi evidence từng baseline. Ghi rõ SHA, người test, environment, command/result và case chưa chạy khi bàn giao.
 
-Use the [combined local verification and deployment checklist](FULL_SYSTEM_SETUP.md) for `integration/full-system`. All manual acceptance checkboxes remain open. For deployment, use the five-version order in the integrated setup, not the older single-module sequences below.
+Use the [authoritative deployment handoff](DEPLOYMENT_HANDOFF.md) (and [local verification setup](FULL_SYSTEM_SETUP.md)) for `integration/full-system`. All manual acceptance checkboxes remain open. For deployment, use the **six-version** migration order (`202612090900` through `202612121200_release_hardening.sql`) and verify with `database/checks/post_migration_verify.sql`.
 
 ## 1. Gate tự động cho mọi PR
 
@@ -100,7 +100,7 @@ Owner đã cho phép preflight cloud **chỉ đọc** ngày 11/12/2026 ([kết q
 **Development implemented — Pending final acceptance.** Toàn bộ 6 nhóm tính năng M5.1–M5.6 đã hoàn tất triển khai, rà soát độc lập, sửa lỗi xác nhận và đạt kiểm thử tự động trên snapshot cuối (tích hợp PostgreSQL kết hợp M1+M2+M5 30/30, migration fresh/upgrade, Chrome E2E thật `m5-local-e2e` và 6 bộ browser fixture/preview); xem [kết quả](IMPLEMENTATION_STATUS.md#bàn-giao-phát-triển-m5--12122026) và [hướng dẫn chạy](M5_ADMINISTRATION_SETUP.md). Toàn bộ ô bên dưới giữ mở cho đến khi owner nghiệm thu thủ công và hoàn tất gate tích hợp Supabase shared (backup/restore rehearsal, preflight chống trùng mã/email catalog, thứ tự M1 → M2 → M5, PostgREST và RLS/grants).
 
 - [ ] **M5.1** Report mở được từ academic content; verified, target hợp lệ/được thấy, duplicate/rate-limit/threshold reason đúng.
-- [ ] **M5.2** Queue thấy hidden content, hide/soft-remove/restore đúng permission và status; metadata review, counters/accepted refs/aggregate/points và audit nhất quán.
+- [ ] **M5.2** Queue thấy hidden content, hide/soft-remove/restore đúng permission và status; metadata review, counters/accepted refs/aggregate/points và audit nhất quán; **staff self-moderation**: staff cannot dismiss reports on or restore their own named/anonymous content (`403 SELF_MODERATION_FORBIDDEN`), while peer moderation and audited violation removal (`-20` Karma once) remain permitted.
 - [ ] **M5.3** Warn/suspend/restore user; ADMIN/MODERATOR matrix; login/refresh/token cũ bị suspend chặn ngay; no self/last-admin lockout.
 - [ ] **M5.4** ADMIN quản trị faculty/course/lecturer, code unique, tránh cascade phá lịch sử, non-admin denied.
 - [ ] **M5.5** Actor/target/reason/time/result, hide/restore/settings/catalog/user actions có audit; log không bị user sửa; lỗi persist không giả thành công.
@@ -120,4 +120,4 @@ Owner đã cho phép preflight cloud **chỉ đọc** ngày 11/12/2026 ([kết q
 
 ## 8. Gate DB/security trước phát hành
 
-Chỉ trên DB staging đã định danh: schema drift/RLS/grants/role test; service-role không thay quyền API; concurrent votes/last-slot/accepted/ledger + lỗi giữa chừng; backup/rollback cho migration. Không claim production-ready trước khi owner ký checklist và manual acceptance. Chuẩn bị baseline không chạy migration/seed/DB E2E và không tự sửa toàn bộ các lỗi trên.
+Chỉ trên DB `mxh-hssv` / staging đã định danh bởi Developer 2: backup + restore rehearsal; preflight (`full_system_preflight.sql`, `m1_supabase_preflight.sql` via `psql`); apply chỉ các migration còn thiếu theo đúng thứ tự 6 phiên bản đến `202612121200_release_hardening.sql`; `post_migration_verify.sql` đạt 0 lỗi; kiểm tra PostgREST live (`anon`/`authenticated` bị từ chối trên toàn bộ 41 bảng kể cả 7 bảng identity và mọi RPC, `service_role` hoạt động, `m5_admin_audit_logs` chỉ append, SQL06 chỉ đọc); HTTPS cookie/CORS/CSRF/SMTP HUST thực; và safe initial ADMIN promotion (`promote_initial_admin.sql`). Không claim production-ready trước khi Developer 2 ghi `docs/DEPLOYMENT_RESULT.md` và owner ký checklist nghiệm thu thủ công.

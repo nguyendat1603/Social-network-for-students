@@ -7,6 +7,7 @@ const domainErrors: Record<string, string> = {
   FORBIDDEN_ROLE: 'Vai trò tài khoản của bạn không được phép thực hiện thao tác này.',
   PROTECTED_STAFF_ACCOUNT: 'Kiểm duyệt viên không được thay đổi trạng thái tài khoản quản trị hoặc nhân sự khác.',
   SELF_SANCTION_FORBIDDEN: 'Không thể tự áp dụng chế tài hoặc khôi phục lên chính tài khoản của bạn.',
+  SELF_MODERATION_FORBIDDEN: 'Nhân sự quản trị không thể tự bác bỏ báo cáo hoặc tự khôi phục nội dung của chính mình.',
   LAST_ACTIVE_ADMIN_PROTECTED: 'Không thể đình chỉ hoặc khóa Quản trị viên hoạt động cuối cùng của hệ thống.',
   USER_NOT_FOUND: 'Không tìm thấy người dùng.',
   USER_ALREADY_ACTIVE: 'Tài khoản này hiện đang ở trạng thái hoạt động bình thường.',

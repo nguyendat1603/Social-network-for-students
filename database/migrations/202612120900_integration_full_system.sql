@@ -1,4 +1,125 @@
+-- ============================================================================
+-- FULL-SYSTEM INTEGRATION MIGRATION (M3/M4 transactional RPCs & reconciliation)
+-- Apply once after baseline 01..08, 202612090900 (M1), 202612101100 (Dev 2),
+-- 202612111000 (M2), and 202612112300 (M5), followed by 202612121200 (hardening).
+--
+-- EXPLICIT SAFETY AMENDMENT (post-candidate 58bafcaeb8f8b7e6325e091ade221ac1ed387b9a):
+-- 1. Enforces required M1, Dev 2 (202612101100), M2, M5, and baseline schema
+--    prerequisites before executing any DDL or data reconciliation.
+-- 2. Fails safely before reconciliation if orphaned PROJECT_GROUP conversations
+--    (null or missing study_group_id) or invalid direct-pair mappings exist,
+--    and scopes participant cleanup strictly to valid linked group conversations
+--    so historical conversation_participants are never silently deleted.
+-- Environments where pre-amendment 58bafca was already applied MUST NOT rerun
+-- this file; apply 202612121200_release_hardening.sql instead.
+-- ============================================================================
 BEGIN;
+
+-- Prerequisite enforcement: refuse duplicate, partial, or out-of-order application.
+DO $$
+DECLARE missing text[] := ARRAY[]::text[];
+BEGIN
+  IF to_regclass('public.campus_current_application') IS NOT NULL
+     OR to_regprocedure('public.campus_workspace(uuid,uuid,boolean)') IS NOT NULL THEN
+    RAISE EXCEPTION 'Integration migration 202612120900_integration_full_system.sql is already applied; do not rerun it. Apply 202612121200_release_hardening.sql instead.';
+  END IF;
+  IF to_regclass('public.identity_sessions') IS NULL
+     OR to_regclass('public.users_m1_email_normalized_uq') IS NULL THEN
+    missing := array_append(missing, 'M1 (202612090900_dev1_m1_identity.sql)');
+  END IF;
+  IF to_regclass('public.uq_document_course_sha256_active') IS NULL
+     OR to_regclass('public.idx_documents_status_created') IS NULL
+     OR to_regclass('public.idx_messages_conversation_created_desc') IS NULL
+     OR to_regclass('public.idx_notifications_recipient_created_desc') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'chk_recruitment_slots_filled_le_needed'
+         AND conrelid = to_regclass('public.recruitment_slots')
+     ) THEN
+    missing := array_append(missing, 'Dev 2 (202612101100_dev2_m3_m4_resources_collaboration.sql)');
+  END IF;
+  IF to_regclass('public.course_follows') IS NULL
+     OR to_regprocedure('public.m2_actor(uuid,boolean)') IS NULL
+     OR to_regprocedure('public.m2_record_karma(uuid,uuid,text,integer,text,text)') IS NULL THEN
+    missing := array_append(missing, 'M2 (202612111000_dev1_m2_community.sql)');
+  END IF;
+  IF to_regclass('public.m5_admin_audit_logs') IS NULL
+     OR to_regprocedure('public.m5_assert_active_catalog(uuid,uuid,uuid)') IS NULL THEN
+    missing := array_append(missing, 'M5 (202612112300_dev1_m5_administration.sql)');
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'uq_group_applicant'
+      AND conrelid = to_regclass('public.group_applications')
+  ) THEN
+    missing := array_append(missing, 'baseline constraint uq_group_applicant on public.group_applications');
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'uq_karma_ledger_event'
+      AND conrelid = to_regclass('public.karma_ledger')
+  ) THEN
+    missing := array_append(missing, 'baseline constraint uq_karma_ledger_event on public.karma_ledger');
+  END IF;
+  IF array_length(missing, 1) IS NOT NULL THEN
+    RAISE EXCEPTION 'Missing integration prerequisites: %. Run database/checks/full_system_preflight.sql and apply missing migrations in exact order.',
+      array_to_string(missing, ', ');
+  END IF;
+END;
+$$;
+
+-- Historical consistency safety guard BEFORE any DDL or participant reconciliation.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.conversations c
+    WHERE c.type = 'PROJECT_GROUP'
+      AND (c.study_group_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.study_groups g WHERE g.id = c.study_group_id))
+  ) THEN
+    RAISE EXCEPTION 'Orphaned PROJECT_GROUP conversations detected (null or missing study_group_id). Reconcile manually before applying integration migration so historical conversation_participants are preserved; run database/checks/full_system_preflight.sql.';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.conversations WHERE study_group_id IS NOT NULL AND type <> 'PROJECT_GROUP')
+    OR EXISTS (SELECT 1 FROM public.conversations WHERE direct_pair_key IS NOT NULL AND type <> 'DIRECT')
+    OR EXISTS (SELECT 1 FROM public.conversations WHERE type = 'DIRECT' AND direct_pair_key IS NULL)
+    OR EXISTS (
+      SELECT 1 FROM public.conversations
+      WHERE type = 'DIRECT' AND direct_pair_key IS NOT NULL AND (
+        direct_pair_key !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        OR split_part(direct_pair_key, ':', 1) >= split_part(direct_pair_key, ':', 2)
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.conversations c
+      WHERE c.type = 'DIRECT' AND (
+        (SELECT count(*) FROM public.conversation_participants p WHERE p.conversation_id = c.id) <> 2
+        OR (
+          SELECT coalesce(string_agg(p.user_id::text, ':' ORDER BY p.user_id::text), '')
+          FROM public.conversation_participants p WHERE p.conversation_id = c.id
+        ) <> c.direct_pair_key
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM (
+        SELECT string_agg(p.user_id::text, ':' ORDER BY p.user_id::text) AS pair_key
+        FROM public.conversations c
+        JOIN public.conversation_participants p ON p.conversation_id = c.id
+        WHERE c.type = 'DIRECT'
+        GROUP BY c.id
+        HAVING count(*) = 2
+      ) d
+      GROUP BY pair_key
+      HAVING count(*) > 1
+    )
+    OR EXISTS (SELECT 1 FROM public.recruitment_slots WHERE quantity_filled > quantity_needed)
+    OR EXISTS (SELECT 1 FROM public.study_groups g WHERE
+      (SELECT count(*) FROM public.group_members m WHERE m.group_id = g.id AND m.user_id <> g.leader_id) + 1 > g.max_members)
+    OR EXISTS (SELECT 1 FROM public.group_applications a JOIN public.recruitment_slots s ON s.id = a.slot_id
+      WHERE s.group_id <> a.group_id) THEN
+    RAISE EXCEPTION 'Legacy group or conversation data needs operator reconciliation before integration; run database/checks/full_system_preflight.sql.';
+  END IF;
+END;
+$$;
 
 ALTER TABLE public.notifications ADD COLUMN IF NOT EXISTS reference_url text;
 -- Old POST_REPLY records lack a reliable link to the specific comment/replier.
@@ -27,18 +148,6 @@ BEGIN
 END;
 $$;
 
-DO $$
-BEGIN
-  IF EXISTS (SELECT FROM public.conversations WHERE study_group_id IS NOT NULL AND type<>'PROJECT_GROUP')
-    OR EXISTS (SELECT FROM public.study_groups g WHERE
-      (SELECT count(*) FROM public.group_members m WHERE m.group_id=g.id AND m.user_id<>g.leader_id)+1>g.max_members)
-    OR EXISTS (SELECT FROM public.group_applications a JOIN public.recruitment_slots s ON s.id=a.slot_id
-      WHERE s.group_id<>a.group_id) THEN
-    RAISE EXCEPTION 'Group legacy data needs operator reconciliation before integration; run the count-only preflight.';
-  END IF;
-END;
-$$;
-
 -- Repair derived group access from the authoritative group leader/members. Messages
 -- and application rows are never deleted by this migration.
 INSERT INTO public.group_members(group_id,user_id,member_role,assigned_position)
@@ -53,7 +162,9 @@ SELECT 'PROJECT_GROUP',id,'Nhóm đồ án: ' || name FROM public.study_groups
 ON CONFLICT (study_group_id) DO NOTHING;
 DELETE FROM public.conversation_participants p USING public.conversations c
 WHERE p.conversation_id=c.id AND c.type='PROJECT_GROUP'
-AND NOT EXISTS (SELECT FROM public.group_members m WHERE m.group_id=c.study_group_id AND m.user_id=p.user_id);
+  AND c.study_group_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM public.study_groups g WHERE g.id=c.study_group_id)
+  AND NOT EXISTS (SELECT 1 FROM public.group_members m WHERE m.group_id=c.study_group_id AND m.user_id=p.user_id);
 INSERT INTO public.conversation_participants(conversation_id,user_id)
 SELECT c.id,m.user_id FROM public.group_members m JOIN public.conversations c
 ON c.study_group_id=m.group_id AND c.type='PROJECT_GROUP' ON CONFLICT DO NOTHING;
