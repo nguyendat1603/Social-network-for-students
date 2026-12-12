@@ -87,3 +87,4 @@ git diff --check
 ## Lịch sử phối hợp
 
 Owner duyệt và merge `chore/shared-development-baseline` trước. Hai developer bắt đầu từ **cùng merge SHA trên main**, dùng nhánh riêng theo [TEAM_ASSIGNMENT](docs/TEAM_ASSIGNMENT.md). Không dùng local main cũ `fcf62c2`. Không commit/push/merge tự động bằng agent khi task chưa cho phép.
+//updsau
