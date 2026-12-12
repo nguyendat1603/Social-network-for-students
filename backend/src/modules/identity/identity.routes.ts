@@ -39,7 +39,9 @@ function sessionResponse(res: Response, session: { cookie: string; expiresAt: st
   return sendSuccess(res, session.data);
 }
 
-router.get('/catalog', endpoint(async (_req, res) => sendSuccess(res, await identityRepository.listFacultiesAndCourses())));
+router.get('/catalog', endpoint(async (req, res) => sendSuccess(res, await identityRepository.listFacultiesAndCourses({
+  includeArchived: req.query.includeArchived === 'true',
+}))));
 router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 router.post('/register-edu', endpoint(async (req, res) =>
   sendSuccess(res, await identityService.registerWithEduEmail(registerEduSchema.parse(req.body), ip(req)), null, 202)));

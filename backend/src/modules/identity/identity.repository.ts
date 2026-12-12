@@ -16,15 +16,42 @@ export async function identityRpc<T>(name: string, params: Record<string, unknow
 }
 
 export const identityRepository = {
-  async listFacultiesAndCourses() {
+  async listFacultiesAndCourses(options?: { includeArchived?: boolean }) {
+    const includeArchived = Boolean(options?.includeArchived);
+    const facultyColumns = includeArchived
+      ? 'id,code,name,description,archived_at'
+      : 'id,code,name,description';
+    const courseColumns = includeArchived
+      ? 'id,code,name,faculty_id,credits,archived_at'
+      : 'id,code,name,faculty_id,credits';
+
+    let facultiesQuery = supabase.from('faculties').select(facultyColumns);
+    let coursesQuery = supabase.from('courses').select(courseColumns);
+    if (!includeArchived) {
+      facultiesQuery = facultiesQuery.is('archived_at', null);
+      coursesQuery = coursesQuery.is('archived_at', null);
+    }
+
     const [faculties, courses] = await Promise.all([
-      supabase.from('faculties').select('id,code,name,description').order('code'),
-      supabase.from('courses').select('id,code,name,faculty_id,credits').order('code'),
+      facultiesQuery.order('code'),
+      coursesQuery.order('code'),
     ]);
     if (faculties.error || courses.error) {
       throw new AppError('Không tải được danh mục học thuật.', 503, 'CATALOG_UNAVAILABLE');
     }
-    return { faculties: faculties.data || [], courses: courses.data || [] };
+    if (!includeArchived) {
+      return { faculties: faculties.data || [], courses: courses.data || [] };
+    }
+    return {
+      faculties: (faculties.data || []).map((row: any) => ({
+        ...row,
+        is_archived: Boolean(row.archived_at),
+      })),
+      courses: (courses.data || []).map((row: any) => ({
+        ...row,
+        is_archived: Boolean(row.archived_at),
+      })),
+    };
   },
   async invalidateFailedDelivery(id: string) {
     requireServerKey();

@@ -9,7 +9,11 @@ const literal = (value, type = 'text') => value == null ? `NULL::${type}`
 function localSql({ port, psql = 'psql', password, database = 'campus_m1_test', fixtureMarker,
   safeErrors = false }) {
   assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535, 'Missing isolated PostgreSQL port');
-  assert.ok(database === 'campus_m1_test' || (database === 'campus_m2_test' && fixtureMarker === 'M2 isolated synthetic fixtures only'));
+  assert.ok(
+    database === 'campus_m1_test' ||
+    (database === 'campus_m2_test' && fixtureMarker === 'M2 isolated synthetic fixtures only') ||
+    (database === 'campus_m5_test' && fixtureMarker === 'M5 isolated synthetic fixtures only')
+  );
   const expected = fixtureMarker ? `${database}:m1_test:127.0.0.1:${fixtureMarker}` : marker;
   // Do not inherit PG connection overrides, TLS modes, services or forwarded host addresses.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PG/i.test(key)));
@@ -161,7 +165,28 @@ function makeLocalAdapter(sql, { extraRpc = {}, fromFixture } = {}) {
     from(table) {
       const override = fromFixture?.(table, serviceSql);
       if (override) return override;
-      if (Object.hasOwn(selected,table)) return { select: () => ({ order: async () => ({ data:await rows(selected[table]),error:null }) }) };
+      if (Object.hasOwn(selected, table)) {
+        return {
+          select: (cols = '') => {
+            const includeArchived = typeof cols === 'string' && cols.includes('archived_at');
+            const makeQuery = (onlyActive) => {
+              const baseSql = table === 'faculties'
+                ? `SELECT id,code,name,description${includeArchived ? ',archived_at' : ''} FROM public.faculties${onlyActive ? ' WHERE archived_at IS NULL' : ''} ORDER BY code`
+                : `SELECT id,code,name,faculty_id,credits${includeArchived ? ',archived_at' : ''} FROM public.courses${onlyActive ? ' WHERE archived_at IS NULL' : ''} ORDER BY code`;
+              return {
+                is(key, val) {
+                  if (key !== 'archived_at' || val !== null) return unsupported();
+                  return makeQuery(true);
+                },
+                async order() {
+                  return { data: await rows(baseSql), error: null };
+                },
+              };
+            };
+            return makeQuery(false);
+          },
+        };
+      }
       if (table === 'posts') return readPosts();
       if (table === 'comments') return readComments();
       if (table === 'academic_profiles') return { select: () => ({ in: async (key, ids) => {

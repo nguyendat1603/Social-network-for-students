@@ -35,11 +35,12 @@ function sampleId(email, kind) {
 
 async function main() {
   assert.ok(process.platform === 'win32' && process.env.LOCALAPPDATA, 'This launcher targets the existing Windows test cluster');
+  const useM5 = process.env.M1_USE_M5_FIXTURE === '1';
   const useM2 = process.env.M1_USE_M2_FIXTURE === '1';
-  const m2 = useM2 ? require('./m2-fixture.cjs') : undefined;
-  const dir = m2?.dir ?? path.join(process.env.LOCALAPPDATA,'Temp','opencode','campus-m1-pg-59348');
+  const fixture = useM5 ? require('./m5-fixture.cjs') : useM2 ? require('./m2-fixture.cjs') : undefined;
+  const dir = fixture?.dir ?? path.join(process.env.LOCALAPPDATA,'Temp','opencode','campus-m1-pg-59348');
   const psql = process.env.M1_TEST_PSQL || 'C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe';
-  const sql = m2 ? m2.fixtureSql() : localSql({ port:59348,psql,password:fs.readFileSync(path.join(dir,'pw'),'utf8').trim() });
+  const sql = fixture ? fixture.fixtureSql() : localSql({ port:59348,psql,password:fs.readFileSync(path.join(dir,'pw'),'utf8').trim() });
   const mode = process.argv[2] || 'serve';
   assert.equal(await sql('SELECT 1;'),'1');
 
@@ -81,7 +82,7 @@ async function main() {
     COMMIT;`);
   const source = path.resolve(__dirname,'../../src');
   const mock = { supabase:makeLocalAdapter(sql, {
-    extraRpc: useM2 ? require('./m2-local.cjs').extraRpc : {},
+    extraRpc: useM5 ? require('./m5-local.cjs').m5ExtraRpc : useM2 ? require('./m2-local.cjs').extraRpc : {},
   }) };
   const env = {
     ...fixtureKeys(dir), nodeEnv:'test', corsOrigin:origin,
@@ -115,7 +116,7 @@ async function main() {
     const identity = /^\/api\/v1\/identity(?:\/|$)/.test(path);
     const readSupported = read.has(req.method) && (
       /^\/api\/v1\/(?:health|communication\/conversations|study-groups\/[\da-f-]+\/workspace)$/.test(path)
-      || useM2 && /^\/api\/v1\/feed(?:\/posts\/[\da-f-]+)?$/.test(path));
+      || (useM2 || useM5) && /^\/api\/v1\/feed(?:\/posts\/[\da-f-]+)?$/.test(path));
     if (!identity && !readSupported && !protectedProbe.test(path)) {
       localCors(req,res);
       res.status(501).json({ success:false,error:{ code:'LOCAL_M1_ONLY',message:'Thao tác này ngoài phạm vi buổi nghiệm thu M1 local.' } });

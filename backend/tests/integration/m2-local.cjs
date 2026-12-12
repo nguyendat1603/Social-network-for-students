@@ -5,7 +5,8 @@ const express = require('express');
 const { randomBytes } = require('node:crypto');
 const { createTypeScriptLoader } = require('../../../scripts/test-typescript.cjs');
 const { literal, makeLocalAdapter } = require('./m1-loopback-db.cjs');
-const { fixtureSql, dir, root } = require('./m2-fixture.cjs');
+const fixtureModule = process.env.M2_USE_M5_FIXTURE === '1' ? require('./m5-fixture.cjs') : require('./m2-fixture.cjs');
+const { fixtureSql, dir, root } = fixtureModule;
 
 const origin = 'http://localhost:5173';
 const password = 'Campus-M2-Local-Only!42';
@@ -13,24 +14,10 @@ const accounts = {
   a: 'm2-local-a@sis.hust.edu.vn', b: 'm2-local-b@sis.hust.edu.vn',
   unverified: 'm2-local-unverified@sis.hust.edu.vn', staff: 'm2-local-staff@sis.hust.edu.vn',
 };
-const u = 'uuid', b = 'boolean', txt = 'text', json = 'jsonb';
-const extraRpc = {
-  m2_feed: { p_viewer: u, p_filter: json },
-  m2_post_detail: { p_post: u, p_viewer: u },
-  m2_save_post: { p_actor: u, p_post: u, p_input: json },
-  m2_remove_own_post: { p_actor: u, p_post: u },
-  m2_create_comment: { p_actor: u, p_post: u, p_input: json },
-  m2_vote: { p_actor: u, p_type: 'public.vote_target_type', p_target: u, p_vote: 'public.vote_type', p_set: b },
-  m2_accept_answer: { p_actor: u, p_post: u, p_comment: u },
-  m2_follows: { p_actor: u, p_code: txt, p_follow: b },
-  m2_review_directory: { p_faculty: u },
-  m2_review_detail: { p_code: txt },
-  m2_create_review: { p_actor: u, p_input: json },
-  m2_record_karma: { p_user: u, p_actor: u, p_action: txt, p_delta: 'int', p_type: txt, p_ref: txt },
-  m2_submit_report: { p_actor: u, p_type: txt, p_target: u, p_reason: txt, p_description: txt, p_default_threshold: 'int' },
-  m2_moderate: { p_actor: u, p_type: txt, p_target: u, p_resolution: txt, p_action: txt, p_reason: txt },
-};
+const { m5ExtraRpc } = require('./m5-local.cjs');
+const extraRpc = { ...m5ExtraRpc };
 
+const u = 'uuid', b = 'boolean', txt = 'text';
 function notifications(table, sql) {
   if (table !== 'notifications') return undefined;
   const read = opts => {

@@ -28,6 +28,7 @@ export const academicProfileService = {
       case 'ok': return this.getAcademicProfile(userId, userId);
       case 'student_code': throw new AppError('Mã số sinh viên đã được sử dụng.', 409, 'DUPLICATE_STUDENT_CODE');
       case 'faculty': throw new AppError('Khoa/viện không có trong danh mục.', 400, 'INVALID_FACULTY');
+      case 'faculty_archived': throw new AppError('Khoa/viện này đã được lưu trữ, không thể chọn mới.', 409, 'FACULTY_ARCHIVED');
       case 'skills': throw new AppError('Không nhập trùng kỹ năng trong cùng nhóm.', 400, 'DUPLICATE_SKILL');
       case 'restricted': throw restrictedAccount();
       default: throw profileNotFound();

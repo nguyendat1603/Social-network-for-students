@@ -2,7 +2,7 @@
 
 **Contract baseline 1 — 09/12/2026.** [Scope](PROJECT_SPEC.md), [owner file](TEAM_ASSIGNMENT.md), [hiện trạng](IMPLEMENTATION_STATUS.md).
 
-Phần M1 và M2 dưới đây mô tả code đã triển khai: **Development implemented — Pending final acceptance.** Kiểm thử SQL/HTTP/SMTP và browser E2E local đã đạt; owner đã chấp thuận kiến trúc/phát triển M1/M2 và hoãn toàn bộ nghiệm thu thủ công M1/M2 cùng tích hợp Supabase shared đến giai đoạn tích hợp toàn hệ thống (M1 ghi nhận trước đó có ca xác minh OTP thủ công không thành công, chưa xác định nguyên nhân gốc). Test adapter/catcher chỉ phục vụ local, không thuộc API contract hoặc startup production. Các phần ngoài M1/M2 vẫn giữ các phân biệt baseline/đích. Xem [kết quả](IMPLEMENTATION_STATUS.md) và [gate còn mở](ACCEPTANCE_CHECKLIST.md).
+Phần M1, M2 và M5 dưới đây mô tả code đã triển khai: **Development implemented — Pending final acceptance.** Kiểm thử SQL/HTTP/SMTP và browser E2E local đã đạt cho M1/M2/M5; owner đã chấp thuận kiến trúc/phát triển M1/M2 và hoãn toàn bộ nghiệm thu thủ công cùng tích hợp Supabase shared đến giai đoạn tích hợp toàn hệ thống (M1 ghi nhận trước đó có ca xác minh OTP thủ công không thành công, chưa xác định nguyên nhân gốc). Test adapter/catcher chỉ phục vụ local, không thuộc API contract hoặc startup production. Các phần M3/M4 (Dev 2) vẫn giữ các phân biệt baseline/đích. Xem [kết quả](IMPLEMENTATION_STATUS.md) và [gate còn mở](ACCEPTANCE_CHECKLIST.md).
 
 ## 1. HTTP, identifiers, errors và pagination (Dev 1)
 
@@ -92,9 +92,9 @@ Dev 1 sở hữu đọc/admin catalog; **giữ** `identityService.getCatalog()` 
   courses: { id: string; code: string; name: string; faculty_id: string; credits: number }[] }
 ```
 
-Dev 2 consume shape này hoặc hierarchy hiện tại; không ghi catalog từ resource/group flow. Môn phải thuộc khoa khi share resource. UI semester dùng danh mục thực thay hardcode về sau. Lecturer là catalog dùng review; không enrollment.
+Dev 2 consume shape này hoặc hierarchy hiện tại; không ghi catalog từ resource/group flow. Mặc định `GET /identity/catalog` chỉ trả bản ghi chưa lưu trữ (giữ nguyên shape); truyền `?includeArchived=true` bổ sung `archived_at`/`is_archived` khi cần đọc lịch sử. Dev 1 cung cấp `catalogAdminService.assertActiveCatalogContext` (`m5_assert_active_catalog`) kiểm khoa/môn/giảng viên tồn tại, chưa lưu trữ và khớp quan hệ khoa để Dev 1/Dev 2 dùng chung khi tạo liên kết mới. Môn phải thuộc khoa khi share resource. UI semester dùng danh mục thực thay hardcode về sau. Lecturer là catalog dùng review; không enrollment.
 
-Baseline có 35 bảng SQL (gồm ledger/reference_url); migration M1 thêm `identity_sessions`, `identity_spent_refresh`, `identity_rate_limits` và cột OTP. Supabase SDK dùng server key, JWT backend **không tự tạo auth.uid()**. Service-role bypass RLS nên permission check server bắt buộc. Không đổi kiến trúc thành Supabase Auth/Prisma/Redis.
+Baseline có 35 bảng SQL (gồm ledger/reference_url); migration M1 thêm `identity_sessions`, `identity_spent_refresh`, `identity_rate_limits` và cột OTP; migration M2 thêm `course_follows`, `m2_answer_notice_claims`, `posts.owner_removed_at`; migration M5 (`202612112300_dev1_m5_administration.sql`) thêm cột chế tài trên `users`, cột lưu trữ mềm (`archived_at`, `archived_by`, `archive_reason`) trên `faculties`/`courses`/`lecturers`, bảng nhật ký bất biến `m5_admin_audit_logs`, các chỉ mục/ràng buộc và các RPC `m5_*` (thu hồi quyền trực tiếp `anon`/`authenticated`). Supabase SDK dùng server key, JWT backend **không tự tạo auth.uid()**. Service-role bypass RLS nên permission check server bắt buộc. Không đổi kiến trúc thành Supabase Auth/Prisma/Redis.
 
 Future migration có version + rollback/backfill plan, riêng Dev 1/Dev 2 theo TEAM_ASSIGNMENT; shared users/catalog do Dev 1. Không áp dụng migration trong baseline chuẩn bị. Không auto-seed khi start/build/test. Cloud schema/policy/grants phải xác minh trên DB đã định danh.
 
@@ -157,7 +157,7 @@ type DispatchNotificationPayload = {
 | Approve/reject | APPLICATION_STATUS / applicant / workspace khi approved, `/study-groups` khi rejected |
 | Nhắc deadline (tùy chọn scheduler sau) | TASK_DEADLINE / assignee hiện là member / workspace |
 | Reward (tùy chọn thông báo) | KARMA_REWARD / recipient / `/karma` |
-| Moderation legacy/current | Giữ POST_REPLY + `/profile` để không đổi enum trong preparation; Dev 1 không tự thêm DB enum |
+| M5 sanctions and moderation | `POST_REPLY` with `actorId: null`; account notices link to `/profile`, content notices omit a link. Use fixed, identity-safe copy (never staff-entered reasons). Dispatch after the transaction commits; the API confirms the action, not notification delivery. No new enum or provider. |
 
 Contract đích: UUID recipient/actor, không self, title/body không secrets/identity correlations; referenceUrl chỉ internal path được giữ lại. Old `/marketplace/*` đi tombstone, không xóa notification.
 
@@ -169,9 +169,16 @@ Academic target mới chỉ **POST/COMMENT/DOCUMENT/COURSE_REVIEW**. Reasons LEA
 
 Visibility đích: PUBLISHED đọc public; HIDDEN_PENDING_REVIEW ẩn khỏi list/detail/interactions thông thường; DELETED là **soft removal** (đừng xóa row). Owner/admin API có thể xem theo quyền; restore ghi PUBLISHED, update accepted pointers/counters/review aggregate/reward theo policy. Report unique reporter-target; tồn tại/visibility target, verified reporter và thresholds phải được test.
 
-M2 nối report/hide/restore/remove của POST/COMMENT/COURSE_REVIEW vào cùng transaction với trạng thái, counters, accepted-answer và review statistics. Chỉ khôi phục nội dung đang ẩn; không khôi phục bài tác giả đã gỡ. Queue preview M2 đọc `review_content` và không trace danh tính người viết ẩn danh. Workflow quản trị đầy đủ, legacy document integration và trace có audit vẫn thuộc đợt M5. Reports/ledger/history luôn giữ.
+M5 hoàn thiện quy trình quản trị và kiểm duyệt trong phạm vi Dev 1 (`202612112300_dev1_m5_administration.sql`, `moderation.routes.ts`, [thiết lập M5](M5_ADMINISTRATION_SETUP.md)):
+- Báo cáo học thuật (`POST /moderation/reports`, verified) chấp nhận `POST`/`COMMENT`/`COURSE_REVIEW`/`DOCUMENT`; từ chối mục tiêu ngoài phạm vi `400`, từ chối Marketplace/Housing/`SCAM_HOUSING` `410 FEATURE_RETIRED`, chặn trùng `409 DUPLICATE_REPORT` và giới hạn tần suất `429 REPORT_RATE_LIMIT`. Auto-hide chỉ `AUTO_HIDE` (ngưỡng nguyên `1..50`) đếm theo số người báo cáo phân biệt trong giao dịch `m2_submit_report`, không tự trừ Karma hay chế tài user.
+- Hàng đợi `GET /moderation/admin/queue` gom nhóm theo mục tiêu với `meta.total` tính theo nhóm, không lộ tác giả ẩn danh. Kiểm duyệt nội dung qua `PATCH /moderation/admin/queue/:targetType/:targetId/resolve` hoặc `POST /moderation/admin/content/:targetType/:targetId/moderate` (`HIDE_CONTENT`/`RESTORE_CONTENT`/`DELETE_CONTENT`) hỗ trợ đủ 4 loại kể cả `DOCUMENT` (`PUBLISHED` ↔ `HIDDEN_PENDING_REVIEW` → `DELETED`, không dùng `APPROVED` cũ), giữ nguyên invariant M2 và trừ `-20` Karma tối đa một lần.
+- Truy vết tác giả ẩn danh chỉ đi qua `POST /moderation/admin/trace-anonymous` (`POST`/`COMMENT`/`COURSE_REVIEW` đã có báo cáo, lý do `>= 10` ký tự), ghi `m5_admin_audit_logs` (`TRACE_ANONYMOUS_AUTHOR`) trước khi trả dữ liệu trong cùng giao dịch (lỗi audit tự rollback), phản hồi `Cache-Control: private, no-store` và chỉ hiển thị tạm trên FE.
+- Quản trị user (`GET /moderation/admin/users`, `POST .../sanction`, `POST .../restore`): `WARN`, `TEMPORARY_BAN` (`1`/`7`/`30` ngày), `PERMANENT_BAN`, `RESTORE_USER`; `SUSPENDED`/`BANNED` thu hồi ngay phiên M1; hết hạn tạm đình chỉ tự khôi phục `ACTIVE` + audit `SYSTEM` (`SUSPENSION_EXPIRED`) nhưng không hồi sinh phiên đã thu hồi; `MODERATOR` không khóa vĩnh viễn và không chế tài nhân sự; chặn tự chế tài và khóa chống mất `ADMIN` hoạt động cuối cùng.
+- Quản trị catalog (`GET/POST/PATCH /moderation/admin/catalog/...`, archive/restore) chỉ dành cho `ADMIN`, dùng lưu trữ mềm, kiểm duy nhất mã không phân biệt hoa thường và ràng buộc cha/con khi lưu trữ hoặc khôi phục.
+- Nhật ký quản trị (`GET /moderation/admin/audit-logs`, `GET /moderation/admin/actions`) bất biến ở tầng DB (không cấp `UPDATE`/`DELETE` + trigger bảo vệ), phân phạm vi theo vai trò (`MODERATOR` chỉ thấy moderation/sanction/trace; `ADMIN` thấy toàn bộ gồm catalog/settings) và che danh tính mục tiêu ẩn danh.
+- Academic Karma (`GET /moderation/karma/{me,history,privileges,leaderboard}`): đơn giản hóa thành ghi nhận đóng góp, giữ `recordKarmaTransaction` cho Dev 2, gỡ bỏ giới hạn tải/tạo nhóm theo hạng, và trả `410 FEATURE_RETIRED` cho bulk recalculation cũ.
 
-Legacy preparation: `/marketplace/*` FE tombstone, API 410; new legacy report/action 410; auto-mod legacy no-op. Admin chỉ dismiss legacy reports để lưu lịch sử (`ARCHIVED_LEGACY`), append `moderation_actions.action_taken='ARCHIVE_LEGACY_REPORT'` (cột VARCHAR hiện có), không restore/remove listing/đổi điểm. Không drop/alter SQL.
+Legacy preparation: `/marketplace/*` FE tombstone, API 410; new legacy report/action 410; auto-mod legacy no-op. Admin chỉ dismiss legacy reports để lưu lịch sử (`ARCHIVED_LEGACY`) qua RPC giao dịch `m5_archive_legacy_reports`, append `moderation_actions.action_taken='ARCHIVE_LEGACY_REPORT'` và `m5_admin_audit_logs`, không restore/remove listing/đổi điểm. Không drop/alter SQL06.
 
 ### Karma service giữ chữ ký hiện tại
 

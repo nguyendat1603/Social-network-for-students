@@ -58,8 +58,10 @@ async function eventually(fn) {
 }
 
 test('M1 PostgreSQL / HTTP / SMTP fixture suite', { skip: !optedIn }, async t => {
+  const useM5 = process.env.M1_USE_M5_FIXTURE === '1';
   const useM2 = process.env.M1_USE_M2_FIXTURE === '1';
-  const sql = useM2 ? require('./m2-fixture.cjs').fixtureSql()
+  const sql = useM5 ? require('./m5-fixture.cjs').fixtureSql()
+    : useM2 ? require('./m2-fixture.cjs').fixtureSql()
     : localSql({ port, psql:process.env.M1_TEST_PSQL, password:process.env.PGPASSWORD });
   assert.equal(await sql('SELECT 1;'), '1');
   const smtp = smtpFixture();

@@ -178,6 +178,11 @@ export const AcademicInfoForm: React.FC<AcademicInfoFormProps> = ({
             onChange={(e) => setFacultyId(e.target.value)}
           >
             <option value="">-- Chọn Khoa / Viện --</option>
+            {profile.faculty && !faculties.some((f) => f.id === profile.faculty!.id) && (
+              <option value={profile.faculty.id}>
+                [{profile.faculty.code}] {profile.faculty.name} (Đã lưu trữ)
+              </option>
+            )}
             {faculties.map((f) => (
               <option key={f.id} value={f.id}>
                 [{f.code}] {f.name}

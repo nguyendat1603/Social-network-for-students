@@ -95,12 +95,15 @@ Owner đã cho phép preflight cloud **chỉ đọc** ngày 11/12/2026 ([kết q
 
 ## 6. M5 — Dev 1
 
+**Development implemented — Pending final acceptance.** Toàn bộ 6 nhóm tính năng M5.1–M5.6 đã hoàn tất triển khai, rà soát độc lập, sửa lỗi xác nhận và đạt kiểm thử tự động trên snapshot cuối (tích hợp PostgreSQL kết hợp M1+M2+M5 30/30, migration fresh/upgrade, Chrome E2E thật `m5-local-e2e` và 6 bộ browser fixture/preview); xem [kết quả](IMPLEMENTATION_STATUS.md#bàn-giao-phát-triển-m5--12122026) và [hướng dẫn chạy](M5_ADMINISTRATION_SETUP.md). Toàn bộ ô bên dưới giữ mở cho đến khi owner nghiệm thu thủ công và hoàn tất gate tích hợp Supabase shared (backup/restore rehearsal, preflight chống trùng mã/email catalog, thứ tự M1 → M2 → M5, PostgREST và RLS/grants).
+
 - [ ] **M5.1** Report mở được từ academic content; verified, target hợp lệ/được thấy, duplicate/rate-limit/threshold reason đúng.
 - [ ] **M5.2** Queue thấy hidden content, hide/soft-remove/restore đúng permission và status; metadata review, counters/accepted refs/aggregate/points và audit nhất quán.
 - [ ] **M5.3** Warn/suspend/restore user; ADMIN/MODERATOR matrix; login/refresh/token cũ bị suspend chặn ngay; no self/last-admin lockout.
 - [ ] **M5.4** ADMIN quản trị faculty/course/lecturer, code unique, tránh cascade phá lịch sử, non-admin denied.
 - [ ] **M5.5** Actor/target/reason/time/result, hide/restore/settings/catalog/user actions có audit; log không bị user sửa; lỗi persist không giả thành công.
 - [ ] **M5.6** Reward một lần theo contract, atomic ledger/total, duplicate khác DB lỗi, history giữ, không quyền học tập theo tier.
+- [ ] **M5-D10** Verify the UX v2 administration and student flows, including loading/empty/error, confirmation, pagination, and responsive states. Verify privacy-safe notices and no false delivery claim against the shared notification provider.
 
 ## 7. Cross-module/retirement/demo gates
 

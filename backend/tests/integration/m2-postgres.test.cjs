@@ -7,7 +7,9 @@ const { literal } = require('./m1-loopback-db.cjs');
 const { isolatedApplication, seedUsers, seedCatalog, password, origin } = require('./m2-local.cjs');
 
 test('M2 real authentication → Express → isolated PostgreSQL', { skip: process.env.M2_ALLOW_ISOLATED_TEST !== '1' }, async t => {
-  const sql = fixtureSql();
+  const sql = process.env.M2_USE_M5_FIXTURE === '1'
+    ? require('./m5-fixture.cjs').fixtureSql()
+    : fixtureSql();
   assert.equal(await sql("SELECT to_regprocedure('public.m2_feed(uuid,jsonb)') IS NOT NULL;"), 't');
   const { app, hashPassword } = isolatedApplication(sql);
   await seedCatalog(sql);

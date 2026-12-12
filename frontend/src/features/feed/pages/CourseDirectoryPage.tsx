@@ -49,8 +49,9 @@ export const CourseDirectoryPage: React.FC = () => {
         {follows.error && <p role="alert">{follows.error} <button type="button" onClick={follows.retry}>Tải lại</button></p>}
         {!follows.ready && !follows.error && <p role="status">Đang tải học phần theo dõi…</p>}
         {follows.ready && !follows.items.length && <p>Bạn chưa theo dõi học phần nào.</p>}
-        {follows.items.map(course => <p key={course.id}>{course.available
-          ? <Link to={courseNavigation(course.code)[0].to}>{course.code} · {course.name}</Link> : `${course.code} · Không còn khả dụng`}
+        {follows.items.map(course => <p key={course.id}>
+          <Link to={courseNavigation(course.code)[0].to}>{course.code} · {course.name}</Link>
+          {!course.available && ' (Đã lưu trữ · chỉ đọc lịch sử)'}
           {' '}<button type="button" disabled={Boolean(follows.pending)} onClick={() => void follows.toggle(course)}>Bỏ theo dõi {course.code}</button>
         </p>)}
       </section>}

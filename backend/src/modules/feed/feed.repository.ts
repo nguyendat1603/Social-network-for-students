@@ -23,13 +23,26 @@ const reasons: Record<string, string> = {
   REPORT_TARGET_NOT_FOUND: 'Không tìm thấy nội dung báo cáo.',
   DUPLICATE_REPORT: 'Bạn đã báo cáo nội dung này.',
   INVALID_REPORT_TARGET: 'Loại nội dung báo cáo không hợp lệ.',
+  INVALID_REPORT_REASON_CODE: 'Lý do báo cáo vi phạm không hợp lệ.',
+  INVALID_REPORT_STATUS: 'Trạng thái xử lý báo cáo không hợp lệ.',
+  INVALID_MODERATION_ACTION: 'Hành động kiểm duyệt không hợp lệ.',
+  REPORT_RATE_LIMIT: 'Bạn đang gửi báo cáo quá nhanh. Vui lòng thử lại sau.',
+  COURSE_ARCHIVED: 'Học phần đã được lưu trữ, không thể tạo liên kết mới.',
+  FACULTY_ARCHIVED: 'Khoa hoặc viện đã được lưu trữ, không thể chọn cho nội dung mới.',
+  COURSE_TAG_ARCHIVED: 'Không thể gắn thẻ học phần đã được lưu trữ.',
+  LECTURER_ARCHIVED: 'Giảng viên đã được lưu trữ, không thể chọn cho đánh giá mới.',
+  CONTENT_ALREADY_REMOVED: 'Nội dung này đã bị gỡ bỏ trước đó.',
+  CONTENT_ALREADY_HIDDEN: 'Nội dung này đang ở trạng thái tạm ẩn.',
+  CONTENT_NOT_HIDDEN: 'Chỉ có thể khôi phục nội dung đang tạm ẩn chờ kiểm duyệt.',
+  CONTENT_CANNOT_BE_RESTORED: 'Không thể khôi phục nội dung đã bị gỡ vĩnh viễn hoặc tác giả đã tự gỡ.',
+  INVALID_CONTENT_STATE: 'Trạng thái hiện tại của nội dung không cho phép thao tác này.',
 };
 
 /** Internal server-to-PostgREST boundary. Only allowlisted domain errors cross HTTP. */
 export async function communityRpc<T>(name: `m2_${string}`, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(name, args);
   if (error) {
-    if (/^PT(400|403|404|409)$/.test(error.code) && Object.hasOwn(reasons, error.message)) {
+    if (/^PT(400|403|404|409|410|429)$/.test(error.code) && Object.hasOwn(reasons, error.message)) {
       throw new AppError(reasons[error.message], Number(error.code.slice(2)), error.message);
     }
     // Never log database message/detail; Postgres can include raw content or identity.

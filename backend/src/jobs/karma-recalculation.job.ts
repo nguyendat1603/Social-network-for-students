@@ -1,10 +1,8 @@
-import { academicKarmaService } from '../modules/moderation/services/academic-karma.service';
-
 /**
- * Background periodic job to audit and reconcile all users' karma_points
- * against their immutable records in `karma_ledger`.
+ * M5-D09: Legacy bulk Karma recalculation is retired.
+ * Atomic ledger insertion + balance updates are enforced inside `m2_record_karma`.
+ * This job is retained only as a safe no-op export to avoid accidental historical overwrites.
  */
 export async function runKarmaRecalculationJob(): Promise<number> {
-  const result = await academicKarmaService.recalculateAllKarma();
-  return result.processedUsers;
+  return 0;
 }

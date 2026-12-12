@@ -29,6 +29,7 @@ function ReviewDetail({ courseCode, canWrite }: { courseCode?: string; canWrite:
     name: string;
     credits: number;
     description: string | null;
+    is_archived?: boolean;
   } | null>(null);
   const [aggregate, setAggregate] = useState<CourseAggregateMetrics | null>(
     null
@@ -123,7 +124,7 @@ function ReviewDetail({ courseCode, canWrite }: { courseCode?: string; canWrite:
             >
               🔎 Hỏi đáp môn #{course.code}
             </Link>
-            {canWrite && <button
+            {canWrite && !course.is_archived && <button
               type="button"
               onClick={() => setShowWriteModal(true)}
               style={{
@@ -141,6 +142,11 @@ function ReviewDetail({ courseCode, canWrite }: { courseCode?: string; canWrite:
           </div>
         </div>
 
+        {course.is_archived && (
+          <p role="note" style={{ margin: 0, padding: '10px 14px', borderRadius: 9, background: 'var(--color-sand-wash)', fontSize: 13 }}>
+            Học phần này đã được lưu trữ. Các đánh giá lịch sử vẫn được giữ nguyên để tham khảo, nhưng không nhận đánh giá mới.
+          </p>
+        )}
         {error && <p role="alert">{error} <button type="button" onClick={loadDetail}>Thử lại</button></p>}
         {loading && <p role="status">Đang cập nhật đánh giá…</p>}
         {notice && <p role="status">{notice}</p>}
