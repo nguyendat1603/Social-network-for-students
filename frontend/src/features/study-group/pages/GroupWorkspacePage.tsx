@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MainLayout } from '../../../components/layout/MainLayout';
 import { APP_ROUTES } from '../../../config/routes.config';
@@ -31,28 +31,38 @@ export const GroupWorkspacePage: React.FC = () => {
   const [editGrade, setEditGrade] = useState<TargetGradeGoal>('A');
   const [editMaxMembers, setEditMaxMembers] = useState(4);
   const [savingGroup, setSavingGroup] = useState(false);
+  const request = useRef(0);
+  const current = useRef(groupId);
+  current.current = groupId;
 
-  const loadWorkspace = async () => {
-    if (!groupId) return;
+  const loadWorkspace = useCallback(async () => {
+    if (!groupId || current.current !== groupId) return;
+    const version = ++request.current;
     setLoading(true);
     setError(null);
     try {
       const data = await studyGroupService.getWorkspace(groupId);
-      setWorkspace(data);
+      if (version === request.current && current.current === groupId) setWorkspace(data);
     } catch (err) {
+      if (version !== request.current || current.current !== groupId) return;
+      setWorkspace(null);
       setError(
         err instanceof Error
           ? err.message
           : 'Bạn không có quyền truy cập không gian làm việc này'
       );
     } finally {
-      setLoading(false);
+      if (version === request.current && current.current === groupId) setLoading(false);
     }
-  };
+  }, [groupId]);
 
   useEffect(() => {
-    loadWorkspace();
-  }, [groupId]);
+    setEditingGroup(false);
+    setActionError(null);
+    setActiveTab('KANBAN');
+    void loadWorkspace();
+    return () => { request.current++; };
+  }, [loadWorkspace]);
 
   const isLead = workspace?.myMembership.member_role === 'LEAD';
 
@@ -106,7 +116,7 @@ export const GroupWorkspacePage: React.FC = () => {
 
   return (
     <MainLayout courseCode={workspace?.group.course?.code}>
-      {loading ? (
+      {loading || (workspace && workspace.group.id !== groupId) ? (
         <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
           Đang tải Không gian Nhóm Đồ án...
         </div>

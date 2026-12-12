@@ -1,5 +1,6 @@
 ﻿import React, { useState } from 'react';
 import { GroupDocumentItem } from '../../../types/study-group.types';
+import { isGroupExternalLink } from '../external-link';
 
 interface GroupSharedDocumentsProps {
   documents: GroupDocumentItem[];
@@ -11,15 +12,6 @@ interface GroupSharedDocumentsProps {
     fileSizeBytes?: number;
   }) => Promise<void>;
   onDelete?: (docId: string) => Promise<void>;
-}
-
-function isSafeHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 export const GroupSharedDocuments: React.FC<GroupSharedDocumentsProps> = ({
@@ -38,7 +30,7 @@ export const GroupSharedDocuments: React.FC<GroupSharedDocumentsProps> = ({
     e.preventDefault();
     setError(null);
     if (!title.trim() || !fileUrl.trim()) return;
-    if (!isSafeHttpUrl(fileUrl)) {
+    if (!isGroupExternalLink(fileUrl)) {
       setError('Đường dẫn tài liệu phải bắt đầu bằng http:// hoặc https://.');
       return;
     }
@@ -190,7 +182,7 @@ export const GroupSharedDocuments: React.FC<GroupSharedDocumentsProps> = ({
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <a
+                  {isGroupExternalLink(doc.file_url) ? <a
                     href={doc.file_url}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -204,7 +196,7 @@ export const GroupSharedDocuments: React.FC<GroupSharedDocumentsProps> = ({
                     }}
                   >
                     Mở tài liệu ↗
-                  </a>
+                  </a> : <span role="note">Liên kết cũ không hợp lệ</span>}
                   {canDelete && onDelete && (
                     <button
                       type="button"

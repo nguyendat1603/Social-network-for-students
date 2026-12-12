@@ -8,7 +8,11 @@ const { literal, localSql } = require('./m1-loopback-db.cjs');
 
 const isFreshCheck = process.argv.includes('--fresh-check');
 const isUpgradeCheck = process.argv.includes('--upgrade-check');
-const port = isFreshCheck ? 55487 : isUpgradeCheck ? 55488 : 55486;
+const fullSystem = process.env.CAMPUS_FULL_SYSTEM_FIXTURE === '1';
+const partialCheck = fullSystem && process.argv.includes('--partial-check');
+const port = fullSystem
+  ? partialCheck ? 55493 : isFreshCheck ? 55491 : isUpgradeCheck ? 55492 : 55495
+  : isFreshCheck ? 55487 : isUpgradeCheck ? 55488 : 55486;
 const DB = 'campus_m5_test';
 const marker = 'M5 isolated synthetic fixtures only';
 const pg = process.env.M5_TEST_PG_BIN || process.env.M2_TEST_PG_BIN || 'C:\\Program Files\\PostgreSQL\\18\\bin';
@@ -46,6 +50,8 @@ function fixtureSql(overridePort = port) {
 const m1Migration = fs.readFileSync(path.join(root, 'database/migrations/202612090900_dev1_m1_identity.sql'), 'utf8');
 const m2Migration = fs.readFileSync(path.join(root, 'database/migrations/202612111000_dev1_m2_community.sql'), 'utf8');
 const m5Migration = fs.readFileSync(path.join(root, 'database/migrations/202612112300_dev1_m5_administration.sql'), 'utf8');
+const integrationMigration = name => fs.readFileSync(path.join(root, 'database/migrations', name), 'utf8');
+const dev2Migration = () => integrationMigration('202612101100_dev2_m3_m4_resources_collaboration.sql');
 
 async function setup({ upgrade = isUpgradeCheck } = {}) {
   assert.ok(process.platform === 'win32' && process.env.LOCALAPPDATA);
@@ -73,7 +79,9 @@ async function setup({ upgrade = isUpgradeCheck } = {}) {
   }
   const sql = fixtureSql(port);
   assert.equal(await sql('SELECT 1;'), '1');
-  const initialized = await sql("SELECT to_regprocedure('public.m5_moderation_queue(uuid,jsonb)') IS NOT NULL;");
+  const initialized = await sql(fullSystem
+    ? "SELECT to_regprocedure('public.campus_document_vote(uuid,uuid,public.vote_type)') IS NOT NULL;"
+    : "SELECT to_regprocedure('public.m5_moderation_queue(uuid,jsonb)') IS NOT NULL;");
   if (initialized === 't') return;
   assert.equal(await sql("SELECT to_regclass('public.users') IS NULL;"), 't',
     'Partially configured fixture; do not rerun setup on existing data');
@@ -93,9 +101,10 @@ async function setup({ upgrade = isUpgradeCheck } = {}) {
     await sql(text, { diagnostics: true });
   }
   await sql(m1Migration, { diagnostics: true });
+  if (fullSystem && !partialCheck) await sql(dev2Migration(), { diagnostics: true });
   await sql(m2Migration, { diagnostics: true });
 
-  if (upgrade) {
+  if (upgrade || partialCheck) {
     // Representative pre-M5 legacy + M1/M2 dataset including legacy SUSPENDED user, historical reports,
     // moderation_actions, karma_ledger, course_follows, and direct grants to verify revocation.
     await sql(`GRANT SELECT ON public.auto_mod_settings, public.karma_ledger TO anon, authenticated;
@@ -130,6 +139,37 @@ async function setup({ upgrade = isUpgradeCheck } = {}) {
 
   await sql(m5Migration, { diagnostics: true });
 
+  if (fullSystem) {
+    if (partialCheck) await sql(dev2Migration(), { diagnostics: true });
+    if (upgrade || partialCheck) await sql(`
+      ALTER TABLE public.notifications DROP COLUMN reference_url;
+      GRANT SELECT (file_url) ON public.documents TO anon;
+      GRANT SELECT (archive_reason) ON public.courses TO authenticated;
+      INSERT INTO public.study_groups(name,course_id,semester,leader_id)
+        SELECT 'Legacy group',c.id,'2026.1',u.id FROM public.courses c,public.users u
+        WHERE c.code='UP5000' AND u.email='m5-up-1@local.invalid';
+      INSERT INTO public.conversations(type,study_group_id) SELECT 'PROJECT_GROUP',id FROM public.study_groups;
+      INSERT INTO public.messages(conversation_id,sender_id,content)
+        SELECT c.id,g.leader_id,'Preserve historical group message' FROM public.conversations c
+        JOIN public.study_groups g ON g.id=c.study_group_id;
+      INSERT INTO public.conversation_participants(conversation_id,user_id)
+        SELECT c.id,u.id FROM public.conversations c,public.users u WHERE u.email='m5-up-2@local.invalid';
+      INSERT INTO public.notifications(recipient_id,actor_id,type,title,body,reference_type,reference_id)
+        SELECT u.id,p.author_id,'ANSWER_ACCEPTED','Legacy notice','Generic body','POST',p.id
+        FROM public.users u,public.posts p WHERE u.email='m5-up-2@local.invalid';
+    `, { diagnostics: true });
+    await sql(integrationMigration('202612120900_integration_full_system.sql'), { diagnostics: true });
+    assert.equal(await sql(`SELECT NOT has_column_privilege('anon','public.documents','file_url','SELECT')
+      AND NOT has_column_privilege('authenticated','public.courses','archive_reason','SELECT')
+      AND NOT has_function_privilege('anon','public.campus_workspace(uuid,uuid,boolean)','EXECUTE')
+      AND has_function_privilege('service_role','public.campus_workspace(uuid,uuid,boolean)','EXECUTE');`), 't');
+    if (upgrade || partialCheck) assert.equal(await sql(`SELECT
+      (SELECT count(*) FROM public.messages WHERE content='Preserve historical group message')=1
+      AND (SELECT count(*) FROM public.conversation_participants)=1
+      AND (SELECT count(*) FROM public.group_members WHERE member_role='LEAD')=1
+      AND (SELECT count(*) FROM public.notifications WHERE actor_id IS NOT NULL AND reference_url IS NULL)=1
+      AND EXISTS(SELECT FROM public.documents WHERE title='Legacy Doc');`), 't');
+  }
   // Verify grants, constraints, immutability, and upgrade backfill on every initialization.
   assert.equal(await sql(`SELECT (
     NOT has_table_privilege('anon', 'public.m5_admin_audit_logs', 'SELECT')
@@ -143,7 +183,7 @@ async function setup({ upgrade = isUpgradeCheck } = {}) {
     AND has_function_privilege('service_role', 'public.m5_moderation_queue(uuid,jsonb)', 'EXECUTE')
   );`), 't', 'M5 privilege verification failed');
 
-  if (upgrade) {
+  if (upgrade || partialCheck) {
     assert.equal(await sql(`SELECT (
       EXISTS(SELECT 1 FROM public.users WHERE email='m5-up-2@local.invalid' AND status='SUSPENDED' AND suspended_until IS NULL)
       AND EXISTS(SELECT 1 FROM public.users WHERE email='m5-up-1@local.invalid' AND karma_points=17)
@@ -162,7 +202,7 @@ function stop() {
 }
 
 function cleanupTemp() {
-  assert.ok(isFreshCheck || isUpgradeCheck, 'Refusing cleanup on main dev cluster');
+  assert.ok(isFreshCheck || isUpgradeCheck || partialCheck, 'Refusing cleanup on main dev cluster');
   stop();
   fs.rmSync(dir, { recursive: true, force: true });
 }

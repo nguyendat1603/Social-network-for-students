@@ -20,9 +20,9 @@ function deferred() {
 
 function harness({ items = fixtures(), list, mark } = {}) {
   const slots = [];
-  const effects = [];
+  const effects = new Map();
+  const pendingEffects = [];
   let cursor = 0;
-  let mounted = false;
   const calls = [];
   const react = {
     createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity) }),
@@ -36,11 +36,35 @@ function harness({ items = fixtures(), list, mark } = {}) {
       if (!(index in slots)) slots[index] = { current: initial };
       return slots[index];
     },
-    useEffect(fn) { if (!mounted) effects.push(fn); },
+    useCallback(fn, deps) {
+      const index = cursor++;
+      if (!slots[index] || deps.some((d, n) => d !== slots[index].deps[n])) slots[index] = { fn, deps };
+      return slots[index].fn;
+    },
+    useEffect(fn, deps) {
+      const index = cursor++;
+      const previous = effects.get(index);
+      if (!previous || deps.some((d, n) => d !== previous.deps[n])) {
+        pendingEffects.push(() => {
+          previous?.cleanup?.();
+          effects.set(index, { deps, cleanup: fn() });
+        });
+      }
+    },
   };
+  let dbItems = [...items];
   const service = {
-    listNotifications: list || (async () => ({ items, unreadCount: items.filter((n) => !n.is_read).length })),
-    markNotificationsRead: async (id) => { calls.push(id); return mark ? mark(id) : { updated: true }; },
+    listNotifications: list || (async (page, limit, unread) => {
+      const filtered = unread ? dbItems.filter(n => !n.is_read) : dbItems;
+      return { items: filtered.slice((page-1)*limit,page*limit), unreadCount: dbItems.filter(n => !n.is_read).length,
+        meta: { page, limit, total: filtered.length } };
+    }),
+    markNotificationsRead: async (id) => {
+      calls.push(id);
+      const result = mark ? await mark(id) : { updated: true };
+      if (result.updated) dbItems = dbItems.map(n => !id || n.id === id ? { ...n, is_read: true } : n);
+      return result;
+    },
   };
   const exports = {};
   vm.runInNewContext(compiled, {
@@ -53,10 +77,13 @@ function harness({ items = fixtures(), list, mark } = {}) {
       throw new Error(`Unexpected import: ${name}`);
     },
   });
-  const render = () => { cursor = 0; return exports.NotificationsPage(); };
+  const render = () => {
+    cursor = 0;
+    const tree = exports.NotificationsPage();
+    pendingEffects.splice(0).forEach(run => run());
+    return tree;
+  };
   render();
-  mounted = true;
-  effects.forEach((fn) => fn());
   return { render, calls };
 }
 
@@ -90,11 +117,13 @@ test('Tải, chuyển Tất cả/Chưa đọc và giữ liên kết', async () =
   assert.match(text(tree), /Thông báo ba/);
   assert.equal(nodes(tree).find((n) => n.type === 'Link').props.to, '/feed/posts/one');
   button(tree, 'Chưa đọc').props.onClick();
+  h.render(); await settle();
   tree = h.render();
   assert.doesNotMatch(text(tree), /Thông báo ba/);
   assert.match(text(tree), /Thông báo một/);
   assert.equal(button(tree, 'Chưa đọc').props['aria-pressed'], true);
   button(tree, 'Tất cả').props.onClick();
+  h.render(); await settle();
   assert.match(text(h.render()), /Thông báo ba/);
 });
 
@@ -110,6 +139,7 @@ test('Đọc riêng chỉ gửi một ID, giảm bộ đếm sau thành công', 
   assert.deepEqual(h.calls, ['one']);
   assert.match(text(tree), /1 thông báo chưa đọc/);
   button(tree, 'Chưa đọc').props.onClick();
+  h.render(); await settle();
   tree = h.render();
   assert.doesNotMatch(text(tree), /Thông báo một/);
   assert.match(text(tree), /Thông báo hai/);
@@ -158,6 +188,7 @@ test('Đọc tất cả được giữ nguyên, bộ lọc chưa đọc trở th
   assert.deepEqual(h.calls, [undefined]);
   assert.match(text(h.render()), /0 thông báo chưa đọc/);
   button(h.render(), 'Chưa đọc').props.onClick();
+  h.render(); await settle();
   assert.match(text(h.render()), /Bạn không có thông báo chưa đọc/);
 });
 
@@ -171,7 +202,7 @@ test('Lỗi đọc tất cả giữ nguyên các mục chưa đọc', async () =
 
 test('Lỗi tải có thông báo và nút tải lại, không báo rỗng giả', async () => {
   let fail = true;
-  const h = harness({ list: async () => { if (fail) throw new Error('Offline'); return { items: fixtures(), unreadCount: 2 }; } });
+  const h = harness({ list: async () => { if (fail) throw new Error('Offline'); return { items: fixtures(), unreadCount: 2, meta: { total: 3 } }; } });
   await settle();
   assert.match(text(h.render()), /Không thể tải thông báo/);
   assert.doesNotMatch(text(h.render()), /Bạn chưa có thông báo/);
@@ -184,6 +215,19 @@ test('Danh sách rỗng hiển thị thông điệp đúng', async () => {
   const h = harness({ items: [] });
   await settle();
   assert.match(text(h.render()), /Bạn chưa có thông báo mới nào/);
+});
+
+test('Inbox pages use server totals and never reuse first-page rows', async () => {
+  const h = harness({ items: Array.from({ length: 31 }, (_, i) =>
+    ({ ...fixtures()[0], id: String(i), title: `Paged item ${i}` })) });
+  await settle();
+  assert.match(text(h.render()), /Trang 1 \/ 2/);
+  button(h.render(), 'Trang sau').props.onClick();
+  h.render(); await settle();
+  const tree = h.render();
+  assert.match(text(tree), /Paged item 30/);
+  assert.doesNotMatch(text(tree), /Paged item 0/);
+  assert.equal(button(tree, 'Trang sau').props.disabled, true);
 });
 
 test('Bấm liên kết vẫn đánh dấu đúng ID và xử lý lỗi', async () => {

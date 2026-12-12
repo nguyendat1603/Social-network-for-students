@@ -6,7 +6,8 @@ module.exports = async function testM2({ send, evaluate, until, baseUrl, assert,
   assert.equal(baseUrl, 'http://localhost:5173');
   const backend = 'http://localhost:4000/api/v1';
   const health = await fetch(`${backend}/health`);
-  assert.equal(health.headers.get('X-Campus-Environment'), 'm2-local-loopback', 'Refusing unknown backend');
+  assert.ok(health.headers.get('X-Campus-Environment') === 'm2-local-loopback' ||
+    health.headers.get('X-Campus-Fixture') === 'full-system-loopback', 'Refusing unknown backend');
   const str = JSON.stringify;
   const suffix = randomBytes(4).toString('hex');
   const title = `M2 Browser ${suffix}`;

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { isSafeHttpUrl } from '../../common/utils/external-url.util';
+export { isSafeHttpUrl };
 
 const DOCUMENT_TYPES = [
   'MIDTERM_EXAM',
@@ -7,15 +9,6 @@ const DOCUMENT_TYPES = [
   'LECTURE_SLIDE',
   'SUMMARY_NOTE',
 ] as const;
-
-export function isSafeHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 const safeHttpUrlSchema = (message: string) =>
   z

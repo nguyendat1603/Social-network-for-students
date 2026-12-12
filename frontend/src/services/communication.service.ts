@@ -5,6 +5,7 @@ import {
   MessagePaginationMeta,
   MessageType,
   NotificationItem,
+  NotificationPaginationMeta,
 } from '../types/communication.types';
 
 export const NOTIFICATIONS_READ_EVENT = 'mxh-hssv:notifications-read';
@@ -72,10 +73,28 @@ export const communicationService = {
     );
   },
 
-  listNotifications() {
-    return apiRequest<{ items: NotificationItem[]; unreadCount: number }>(
-      '/communication/notifications'
+  async listNotifications(page?: number, limit?: number, unread?: boolean): Promise<{
+    items: NotificationItem[];
+    unreadCount: number;
+    meta: NotificationPaginationMeta;
+  }> {
+    const query = new URLSearchParams();
+    if (page !== undefined) query.set('page', String(page));
+    if (limit !== undefined) query.set('limit', String(limit));
+    if (unread) query.set('unread', 'true');
+    const qs = query.toString();
+    const res = await apiRequestWithMeta<{ items: NotificationItem[]; unreadCount: number }>(
+      `/communication/notifications${qs ? `?${qs}` : ''}`
     );
+    const rawMeta = res.meta as Partial<NotificationPaginationMeta> | null;
+    return {
+      ...res.data,
+      meta: {
+        page: Number(rawMeta?.page || page || 1),
+        limit: Number(rawMeta?.limit || limit || 30),
+        total: Number(rawMeta?.total ?? res.data.items?.length ?? 0),
+      },
+    };
   },
 
   async markNotificationsRead(notificationId?: string) {

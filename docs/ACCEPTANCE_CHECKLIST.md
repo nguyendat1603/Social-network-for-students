@@ -2,6 +2,8 @@
 
 Checklist là **yêu cầu đích**, không dấu “đã hoàn thành”. [Status](IMPLEMENTATION_STATUS.md) ghi evidence từng baseline. Ghi rõ SHA, người test, environment, command/result và case chưa chạy khi bàn giao.
 
+Use the [combined local verification and deployment checklist](FULL_SYSTEM_SETUP.md) for `integration/full-system`. All manual acceptance checkboxes remain open. For deployment, use the five-version order in the integrated setup, not the older single-module sequences below.
+
 ## 1. Gate tự động cho mọi PR
 
 ```powershell

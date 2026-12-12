@@ -29,8 +29,8 @@ export class CommunicationService {
     return communicationRepository.createMessage(conversationId, userId, dto);
   }
 
-  async listNotifications(userId: string, limit?: number, page?: number) {
-    return realtimeNotificationService.listNotifications(userId, limit, page);
+  async listNotifications(userId: string, limit?: number, page?: number, unread?: boolean) {
+    return realtimeNotificationService.listNotifications(userId, limit, page, unread);
   }
 
   async markNotificationsRead(userId: string, notificationId?: string) {

@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MainLayout } from '../../../components/layout/MainLayout';
 import { APP_ROUTES } from '../../../config/routes.config';
@@ -11,6 +11,7 @@ import { DocumentItem } from '../../../types/resource-hub.types';
 import { InlinePdfPreview } from '../components/InlinePdfPreview';
 import { ResourceReliabilityVote } from '../components/ResourceReliabilityVote';
 import { UploadResourceModal } from '../components/UploadResourceModal';
+import { ReportViolationModal } from '../../moderation/components/ReportViolationModal';
 
 export const DocumentDetailPage: React.FC = () => {
   const { docId } = useParams<{ docId: string }>();
@@ -25,26 +26,38 @@ export const DocumentDetailPage: React.FC = () => {
   const [editing, setEditing] = useState(false);
   const [faculties, setFaculties] = useState<FacultyItem[]>([]);
   const [courses, setCourses] = useState<CourseItem[]>([]);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [voting, setVoting] = useState(false);
+  const request = useRef(0);
+  const activeId = useRef(docId);
+  activeId.current = docId;
 
-  const loadDetail = useCallback(async () => {
-    if (!docId) return;
-    setLoading(true);
+  const loadDetail = useCallback(async (background = false) => {
+    if (!docId || activeId.current !== docId) return;
+    const version = ++request.current;
+    if (!background) setLoading(true);
     setLoadError(null);
     try {
       const data = await resourceHubService.getDetail(docId);
-      setDoc(data);
+      if (version === request.current && activeId.current === docId) setDoc(data);
     } catch (err) {
+      if (version !== request.current || activeId.current !== docId) return;
       setDoc(null);
       setLoadError(
         err instanceof Error ? err.message : 'Không thể tải chi tiết tài liệu.'
       );
     } finally {
-      setLoading(false);
+      if (version === request.current && activeId.current === docId) setLoading(false);
     }
   }, [docId]);
 
   useEffect(() => {
-    loadDetail();
+    setEditing(false);
+    setReportOpen(false);
+    setVoting(false);
+    setError(null);
+    void loadDetail();
+    return () => { request.current++; };
   }, [loadDetail]);
 
   const handleOpenEdit = async () => {
@@ -55,7 +68,7 @@ export const DocumentDetailPage: React.FC = () => {
         setFaculties(catalog.faculties || []);
         setCourses(catalog.courses || []);
       }
-      setEditing(true);
+      if (activeId.current === docId) setEditing(true);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Không thể tải danh mục để chỉnh sửa.'
@@ -84,24 +97,27 @@ export const DocumentDetailPage: React.FC = () => {
     try {
       const res = await resourceHubService.downloadResource(doc.id);
       window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
-      await loadDetail();
+      await loadDetail(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi khi mở liên kết tài liệu.');
     }
   };
 
   const handleVote = async (vt: 'UPVOTE' | 'DOWNVOTE') => {
-    if (!doc) return;
+    if (!doc || voting) return;
+    setVoting(true);
     setError(null);
     try {
       await resourceHubService.voteResource(doc.id, vt);
-      await loadDetail();
+      await loadDetail(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể bình chọn tài liệu.');
+    } finally {
+      if (activeId.current === docId) setVoting(false);
     }
   };
 
-  if (loading) {
+  if (loading || (doc && doc.id !== docId)) {
     return (
       <MainLayout courseCode={doc?.course?.code}>
         <div>Đang tải thông tin tài liệu...</div>
@@ -117,7 +133,7 @@ export const DocumentDetailPage: React.FC = () => {
             {loadError || 'Không tìm thấy tài liệu hoặc tài liệu đã bị gỡ.'}
           </p>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button type="button" onClick={loadDetail}>
+            <button type="button" onClick={() => void loadDetail()}>
               Thử lại
             </button>
             <Link to={APP_ROUTES.RESOURCE_HUB}>← Quay lại Kho Tài liệu Mở</Link>
@@ -204,6 +220,11 @@ export const DocumentDetailPage: React.FC = () => {
             >
               ↗ Mở / Tải từ liên kết ngoài
             </button>
+            {!demo && user?.isVerifiedStudent && (
+              <button type="button" disabled={voting} onClick={() => setReportOpen(true)}>
+                🚩 Báo cáo
+              </button>
+            )}
             {isOwner && (
               <>
                 <button
@@ -258,6 +279,16 @@ export const DocumentDetailPage: React.FC = () => {
               await resourceHubService.updateResource(doc.id, payload);
               await loadDetail();
             }}
+          />
+        )}
+        {!demo && user?.isVerifiedStudent && (
+          <ReportViolationModal
+            isOpen={reportOpen}
+            targetType="DOCUMENT"
+            targetId={doc.id}
+            targetTitle={doc.title}
+            onClose={() => setReportOpen(false)}
+            onSuccess={() => { void loadDetail(true); }}
           />
         )}
       </div>

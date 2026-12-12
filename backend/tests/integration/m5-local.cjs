@@ -59,6 +59,20 @@ const m5ExtraRpc = {
   m5_karma_summary: { p_user: u, p_page: i, p_limit: i },
   m5_karma_leaderboard: { p_faculty: u, p_page: i, p_limit: i },
   m5_user_privileges: { p_user: u },
+  campus_document_vote: { p_actor: u, p_document: u, p_vote: 'public.vote_type' },
+  campus_document_download: { p_actor: u, p_document: u },
+  campus_group_command: { p_actor: u, p_group: u, p_action: txt, p_input: json },
+  campus_workspace: { p_actor: u, p_group: u, p_docs_only: b },
+  campus_direct: { p_actor: u, p_target: u, p_message: txt },
+  campus_send_message: { p_actor: u, p_conversation: u, p_input: json },
+  campus_messages: { p_actor: u, p_conversation: u, p_before: 'timestamptz', p_before_id: u, p_limit: i },
+  campus_conversations: { p_actor: u },
+  campus_discover_groups: { p_actor: u, p_filter: json },
+  campus_resource_query: { p_actor: u, p_document: u, p_filter: json },
+  campus_resource_save: { p_actor: u, p_document: u, p_input: json, p_remove: b },
+  campus_resource_hierarchy: {},
+  campus_notifications: { p_actor: u, p_page: i, p_limit: i, p_unread: b },
+  campus_notifications_read: { p_actor: u, p_id: u },
 };
 
 function notifications(table, sql) {
@@ -89,7 +103,8 @@ function notifications(table, sql) {
   return {
     insert: payload => ({ select: () => ({ async single() {
       const fields = { recipient_id: u, actor_id: u, type: 'public.notification_type', title: txt,
-        body: txt, reference_url: txt, is_read: b };
+        body: txt, reference_url: txt, is_read: b,
+        ...(process.env.CAMPUS_FULL_SYSTEM_FIXTURE === '1' ? { actor_is_public: b } : {}) };
       const result = await sql(`WITH n AS (INSERT INTO public.notifications(${Object.keys(fields).join(',')})
         VALUES (${Object.entries(fields).map(([k, type]) => literal(payload[k], type)).join(',')})
         RETURNING *) SELECT to_jsonb(n) FROM n;`);
@@ -178,6 +193,7 @@ async function seedM5Catalog(sql) {
 }
 
 async function launch() {
+  const full = process.env.CAMPUS_FULL_SYSTEM_FIXTURE === '1';
   const sql = fixtureSql();
   assert.equal(await sql("SELECT to_regprocedure('public.m5_moderation_queue(uuid,jsonb)') IS NOT NULL;"), 't',
     'Run m5-fixture.cjs db first.');
@@ -194,7 +210,8 @@ async function launch() {
   local.use((req, res, next) => {
     if (!/^((localhost|127\.0\.0\.1):4000)$/.test(req.get('Host') || '')) return res.sendStatus(403);
     res.set('X-Campus-Environment', 'm5-local-loopback');
-    if (!/^\/api\/v1\/(?:health|feed|identity|course-reviews|moderation|communication\/notifications)(?:$|\/)/.test(req.path)) {
+    if (full) res.set('X-Campus-Fixture', 'full-system-loopback');
+    if (!full && !/^\/api\/v1\/(?:health|feed|identity|course-reviews|moderation|communication\/notifications)(?:$|\/)/.test(req.path)) {
       return res.status(501).json({ success: false, error: { code: 'LOCAL_M5_ONLY', message: 'Ngoài phạm vi M5 local.' } });
     }
     next();
@@ -202,6 +219,14 @@ async function launch() {
   local.use('/api/v1/identity', express.json({ limit: '32kb', inflate: false }), (req, res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || ['/refresh', '/logout'].includes(req.path)) return next();
     if (req.path === '/login' && /^(?:m5|m2)-local-[a-z\d-]+@sis\.hust\.edu\.vn$/i.test(req.body?.email ?? '')) return next();
+    if (full && /^m1-(?:auto|manual)-[a-z\d-]+@sis\.hust\.edu\.vn$/i.test(req.body?.email ?? '')) return next();
+    if (full && (req.method === 'PUT' && req.path === '/profile' ||
+      req.method === 'PATCH' && req.path === '/anonymous-handle')) return next();
+    if (full && req.get('Origin') === origin) {
+      res.set('Access-Control-Allow-Origin', origin).set('Access-Control-Allow-Credentials', 'true');
+      return res.status(400).json({ success: false, error: { code: 'LOCAL_FIXTURES_ONLY',
+        message: 'Chỉ nhận địa chỉ thử nghiệm, ví dụ m1-manual-minh01@sis.hust.edu.vn. Không gửi thư đến HUST.' } });
+    }
     return res.sendStatus(403);
   });
   local.use(app);

@@ -21,7 +21,7 @@ export const ResourceHubPage: React.FC = () => {
   const { user } = useAuth();
   const demo = useDemoStore((state) => state.active);
   const [params, setParams] = useSearchParams();
-  const code = params.get('code') || params.get('courseCode');
+  const code = params.get('code') ?? params.get('courseCode');
 
   const [viewMode, setViewMode] = useState<'ALL' | 'MINE'>('ALL');
   const [page, setPage] = useState(1);
@@ -69,10 +69,15 @@ export const ResourceHubPage: React.FC = () => {
     }
   }, []);
 
+  const historicalCourse = code
+    ? tree.flatMap(faculty => faculty.courses).find(course => course.code.toUpperCase() === code.trim().toUpperCase())
+    : undefined;
+  const historicalCourseId = historicalCourse ? String(historicalCourse.id) : undefined;
+
   useEffect(() => {
-    setSelectedCourseId(code ? courses.find((course) => course.code === code)?.id || '' : '');
+    setSelectedCourseId(historicalCourseId || '');
     setPage(1);
-  }, [code, courses]);
+  }, [code, historicalCourseId]);
 
   const loadDocuments = useCallback(async () => {
     const version = ++documentVersion.current;
@@ -102,7 +107,7 @@ export const ResourceHubPage: React.FC = () => {
       return;
     }
 
-    if (code && !courses.some((course) => course.code === code)) {
+    if (code !== null && !historicalCourseId) {
       setDocuments([]);
       setPaginationMeta(null);
       setStatusError('Không tìm thấy học phần. Hãy chọn học phần hợp lệ hoặc xem tất cả tài liệu.');
@@ -114,7 +119,7 @@ export const ResourceHubPage: React.FC = () => {
       const res = await resourceHubService.listResourcesWithMeta({
         facultyId: selectedFacultyId || undefined,
         courseId:
-          (code ? courses.find((course) => course.code === code)?.id : selectedCourseId) ||
+          (code ? historicalCourseId : selectedCourseId) ||
           undefined,
         semester: selectedSemester || undefined,
         docType: selectedDocType || undefined,
@@ -138,7 +143,7 @@ export const ResourceHubPage: React.FC = () => {
     page,
     code,
     catalogState,
-    courses,
+    historicalCourseId,
     selectedFacultyId,
     selectedCourseId,
     selectedSemester,
@@ -235,6 +240,7 @@ export const ResourceHubPage: React.FC = () => {
 
           <button
             type="button"
+            disabled={demo || !user?.isVerifiedStudent || catalogState !== 'ready' || courses.length === 0}
             onClick={() => {
               setEditingDoc(null);
               setShowUploadModal(true);

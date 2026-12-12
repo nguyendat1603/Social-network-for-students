@@ -8,7 +8,8 @@ module.exports = async function testLocal({ send, evaluate, until, baseUrl, asse
   assert.equal(baseUrl,'http://localhost:5173');
   const backend = 'http://localhost:4000/api/v1';
   const health = await fetch(`${backend}/health`);
-  assert.equal(health.headers.get('X-Campus-Environment'),'m1-local-loopback','Do not test against another backend');
+  assert.ok(health.headers.get('X-Campus-Environment') === 'm1-local-loopback' ||
+    health.headers.get('X-Campus-Fixture') === 'full-system-loopback', 'Do not test against another backend');
   const email = `m1-auto-ui-${randomBytes(5).toString('hex')}@sis.hust.edu.vn`;
   const password = randomBytes(16).toString('hex');
   const newPassword = randomBytes(16).toString('hex');

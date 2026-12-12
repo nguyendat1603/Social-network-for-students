@@ -88,7 +88,7 @@ module.exports = async function testM5({ send, evaluate, until, baseUrl, assert,
   //    sees read-only settings and NO Catalog tab, then suspends Student2 (M5.1, M5.2, M5.3, M5.5)
   // -------------------------------------------------------------------------
   await loginAs('staff', 'mod');
-  assert.equal(await evaluate(`!!document.querySelector('aside a[href="/admin/moderation"]')`), true);
+  await until(`!!document.querySelector('aside a[href="/admin/moderation"]')`);
   await go('/admin/moderation', 'main h1');
   await seen(postTitle);
 

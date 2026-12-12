@@ -3,6 +3,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MainLayout } from '../../../components/layout/MainLayout';
 import { studyGroupService } from '../../../services/study-group.service';
 import { resourceHubService } from '../../../services/resource-hub.service';
+import { identityService } from '../../../services/identity.service';
+import { useAuth } from '../../../hooks/useAuth';
+import { useDemoStore } from '../../../demo/demo.store';
 import {
   StudyGroupItem,
   StudyGroupPaginationMeta,
@@ -15,8 +18,11 @@ import { TeamApplicationDrawer } from '../components/TeamApplicationDrawer';
 export const TeammateMatchingPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const code = params.get('code');
+  const { user } = useAuth();
+  const demo = useDemoStore(state => state.active);
   const [groups, setGroups] = useState<StudyGroupItem[]>([]);
   const [courses, setCourses] = useState<Array<{ id: string; code: string; name: string }>>([]);
+  const [activeCourses, setActiveCourses] = useState<typeof courses>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<StudyGroupPaginationMeta | null>(null);
@@ -38,8 +44,11 @@ export const TeammateMatchingPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const hierarchy = await resourceHubService.getHierarchyTree();
+      const [hierarchy, activeCatalog] = await Promise.all([
+        resourceHubService.getHierarchyTree(), identityService.getCatalog(),
+      ]);
       if (version !== requestVersion.current) return;
+      setActiveCourses(activeCatalog.courses);
       setCourses(
         (hierarchy || []).flatMap((f) =>
           (f.courses || []).map((c) => ({
@@ -52,7 +61,7 @@ export const TeammateMatchingPage: React.FC = () => {
       const scopedCourse = hierarchy
         .flatMap((faculty) => faculty.courses || [])
         .find((course) => course.code === code);
-      if (code && !scopedCourse) {
+      if (code !== null && !scopedCourse) {
         throw new Error(
           'Không tìm thấy học phần. Vui lòng chọn học phần hợp lệ trong danh sách.'
         );
@@ -127,6 +136,8 @@ export const TeammateMatchingPage: React.FC = () => {
           </div>
           <button
             type="button"
+            disabled={demo || !user?.isVerifiedStudent || loading || activeCourses.length === 0
+              || (code !== null && !activeCourses.some(course => course.id === courseId))}
             onClick={() => setIsCreateOpen(true)}
             style={{
               padding: '10px 18px',
@@ -341,15 +352,16 @@ export const TeammateMatchingPage: React.FC = () => {
         )}
       </div>
 
-      <CreateRecruitmentModal
+      {isCreateOpen && <CreateRecruitmentModal
         isOpen={isCreateOpen}
-        courses={courses}
+        courses={activeCourses}
+        defaultCourseId={courseId}
         onClose={() => setIsCreateOpen(false)}
         onSubmit={async (payload) => {
           await studyGroupService.createStudyGroup(payload);
           await loadData();
         }}
-      />
+      />}
 
       <TeamApplicationDrawer
         group={selectedGroupForApply}

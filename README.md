@@ -4,6 +4,8 @@ Mạng xã hội học thuật **lấy học phần làm trung tâm**, dành cho
 
 **Đang phát triển, chưa production-ready.** UI/API hiện diện không đồng nghĩa OTP email, authorization, storage hay nghiệp vụ đã được nghiệm thu. Xem [hiện trạng và lỗi đã biết](docs/IMPLEMENTATION_STATUS.md).
 
+The integration branch preserves the five modules, UX v2 and both developer histories. See the [M3/M4 and integrated setup, migration order and deployment checklist](docs/FULL_SYSTEM_SETUP.md). Local verification is not shared Supabase/PostgREST verification or owner acceptance.
+
 ## Tài liệu chính thức
 
 1. [Đặc tả 5 module / 33 nhóm tính năng](docs/PROJECT_SPEC.md).
@@ -29,9 +31,9 @@ Thông báo do Dev 2 phụ trách; shell/course navigation/API client/auth do De
 
 ## Stack đang sử dụng
 
-- FE: React 18.3, TypeScript 5.7, Vite 6.1, React Router 6, Zustand, CSS/CSS Modules, Campus Social UX v2.
+- FE: React 18.3, TypeScript 5.7, Vite 6, React Router 7, Zustand, CSS/CSS Modules, Campus Social UX v2.
 - BE: Node.js, Express 4.21, TypeScript, Zod, JWT, scrypt; REST `/api/v1`.
-- DB runtime: Supabase JavaScript SDK 2.49 + PostgreSQL. SQL trong `database/schema/`; Prisma chỉ mô hình một phần, **không dùng `prisma db push`** để dựng toàn hệ thống.
+- DB runtime: Supabase JavaScript SDK 2.50 (server only) + PostgreSQL. Apply the [versioned migrations in order](docs/FULL_SYSTEM_SETUP.md#migration-and-deployment-gates-not-run-on-shared); **do not use `prisma db push`**.
 - Tài liệu/file hiện chia sẻ URL/metadata; chat/thông báo REST, polling/refresh chấp nhận được. Không yêu cầu Redis, Socket.IO, OCR/AI, SSO hay pipeline upload.
 - Node **22 LTS** đã được dùng kiểm tra baseline; cài riêng dependency hai package, root không phải npm workspace.
 
@@ -77,11 +79,10 @@ npm run build:backend
 npm run test:baseline
 git diff --check
 ```
-//check lai p
 `test:baseline` gồm test FE, regression API Marketplace/identity không dùng DB, và demo/navigation. Browser fixture dùng Chrome/Node 22, không gửi request tới DB; hướng dẫn trong [checklist](docs/ACCEPTANCE_CHECKLIST.md). Suite PostgreSQL M1 là opt-in riêng.
 
 [Hướng dẫn M2](docs/M2_COMMUNITY_SETUP.md) có môi trường nghiệm thu Windows tách biệt, tài khoản synthetic và lệnh test PostgreSQL/Chrome thực.
 
-## Làm việc nhóm
+## Lịch sử phối hợp
 
 Owner duyệt và merge `chore/shared-development-baseline` trước. Hai developer bắt đầu từ **cùng merge SHA trên main**, dùng nhánh riêng theo [TEAM_ASSIGNMENT](docs/TEAM_ASSIGNMENT.md). Không dùng local main cũ `fcf62c2`. Không commit/push/merge tự động bằng agent khi task chưa cho phép.

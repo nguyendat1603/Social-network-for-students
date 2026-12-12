@@ -1,22 +1,16 @@
 import { AppError } from '../../common/errors/app.error';
 import { SendMessageDTO, StartDirectConversationDTO } from './communication.types';
+import { isSafeHttpUrl } from '../../common/utils/external-url.util';
+export { isSafeHttpUrl };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isSafeHttpUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 export function sanitizeInternalReferenceUrl(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
-  return trimmed.slice(0, 500);
+  if (trimmed.length > 500 || !trimmed.startsWith('/') || trimmed.startsWith('//')
+    || /[\\\u0000-\u0020\u007f]/.test(trimmed)) return null;
+  return trimmed;
 }
 
 export const validateStartDirectConversation = (
@@ -71,7 +65,7 @@ export const validateSendMessage = (body: Record<string, unknown>): SendMessageD
     throw new AppError('Nội dung tin nhắn tối đa 5000 ký tự', 400, 'VALIDATION_ERROR');
   }
 
-  if (fileUrl && !isSafeHttpUrl(fileUrl)) {
+  if (fileUrl && (fileUrl.length > 2048 || !isSafeHttpUrl(fileUrl))) {
     throw new AppError(
       'Đường dẫn tệp đính kèm phải bắt đầu bằng http:// hoặc https://',
       400,

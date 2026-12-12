@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MainLayout } from '../../../components/layout/MainLayout';
 import { communicationService } from '../../../services/communication.service';
@@ -13,24 +13,37 @@ export const NotificationsPage: React.FC = () => {
   const [actionError, setActionError] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const requestPending = useRef(false);
+  const requestVersion = useRef(0);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const limit = 30;
 
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setLoadError(false);
     try {
-      const res = await communicationService.listNotifications();
+      const res = await communicationService.listNotifications(page, limit, filter === 'unread');
+      if (version !== requestVersion.current) return;
+      const lastPage = Math.max(1, Math.ceil(res.meta.total / limit));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setItems(res.items || []);
+      setTotal(res.meta.total);
       setUnreadCount(res.unreadCount || 0);
     } catch {
-      setLoadError(true);
+      if (version === requestVersion.current) setLoadError(true);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  };
+  }, [filter, page]);
 
   useEffect(() => {
-    loadNotifications();
-  }, []);
+    void loadNotifications();
+    return () => { requestVersion.current++; };
+  }, [loadNotifications]);
 
   const handleMarkRead = async (notificationId?: string) => {
     if (requestPending.current || loading || loadError) return;
@@ -46,6 +59,7 @@ export const NotificationsPage: React.FC = () => {
         !notificationId || item.id === notificationId ? { ...item, is_read: true } : item
       ));
       setUnreadCount((current) => notificationId ? Math.max(0, current - 1) : 0);
+      if (filter === 'unread') void loadNotifications();
     } catch {
       setActionError('Không thể đánh dấu đã đọc. Vui lòng thử lại.');
     } finally {
@@ -108,7 +122,8 @@ export const NotificationsPage: React.FC = () => {
               key={value}
               type="button"
               aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
+              onClick={() => { setPage(1); setFilter(value); }}
+              disabled={busy}
               style={{
                 padding: '8px 14px', borderRadius: 9,
                 border: '1px solid var(--border-color)',
@@ -221,6 +236,13 @@ export const NotificationsPage: React.FC = () => {
               </div>
             ))}
           </div>
+        )}
+        {!loadError && (page > 1 || total > limit) && (
+          <nav aria-label="Phân trang thông báo" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <button type="button" disabled={loading || busy || page === 1} onClick={() => setPage(p => p - 1)}>Trang trước</button>
+            <span>Trang {page} / {Math.max(1, Math.ceil(total / limit))}</span>
+            <button type="button" disabled={loading || busy || page * limit >= total} onClick={() => setPage(p => p + 1)}>Trang sau</button>
+          </nav>
         )}
       </div>
     </MainLayout>

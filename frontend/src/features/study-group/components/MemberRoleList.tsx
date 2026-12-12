@@ -1,4 +1,5 @@
 ﻿import React, { useState } from 'react';
+import { isGroupExternalLink } from '../external-link';
 import { StartDirectMessageButton } from '../../communication/components/StartDirectMessageButton';
 import {
   GroupApplicationItem,
@@ -300,7 +301,7 @@ export const MemberRoleList: React.FC<MemberRoleListProps> = ({
                   >
                     {app.cover_letter}
                   </p>
-                  {app.portfolio_url && (
+                  {app.portfolio_url && isGroupExternalLink(app.portfolio_url) && (
                     <a
                       href={app.portfolio_url}
                       target="_blank"

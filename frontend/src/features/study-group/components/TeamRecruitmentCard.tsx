@@ -21,7 +21,7 @@ export const TeamRecruitmentCard: React.FC<TeamRecruitmentCardProps> = ({
   const gradeStyle = GRADE_COLORS[group.target_grade] || GRADE_COLORS.A;
 
   return (
-    <div
+    <article
       style={{
         background: 'var(--bg-secondary)',
         border: '1px solid var(--border-color)',
@@ -251,6 +251,6 @@ export const TeamRecruitmentCard: React.FC<TeamRecruitmentCardProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </article>
   );
 };

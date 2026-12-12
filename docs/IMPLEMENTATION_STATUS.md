@@ -2,6 +2,14 @@
 
 **Ngày: 12/12/2026.** Đây là nguồn trạng thái chính thức; yêu cầu đích ở [PROJECT_SPEC](PROJECT_SPEC.md) và [SHARED_CONTRACTS](SHARED_CONTRACTS.md) không tự có nghĩa đã triển khai.
 
+## Full-system development integration
+
+`integration/full-system` merges Dev 2's `267af6b` into the Dev 1 foundation `a8e358b` (which contains remote `main` at `c27ea6b`). Historical Dev 1 and Dev 2 evidence below is retained; it is not a description of current scope gaps. The integration moves M3/M4 authorization-sensitive and multi-step operations into one additive migration, retains M1/M2/M5 behavior and five course tabs, and reconciles the shared provider, catalog, Karma, moderation and privacy. See [setup, exact migration order and deployment gates](FULL_SYSTEM_SETUP.md).
+
+This is local development evidence, not a shared rollout or manual acceptance. The local `psql` adapter verifies database behavior, not PostgREST resolution or real cloud roles. Native-extension DLLs were omitted only from the fixture baseline on this machine. The local SMTP catcher does not test a real HUST inbox. Marketplace/Housing remain retired; no shared infrastructure was accessed during integration.
+
+**Integrated verification (Windows / Node 22.21.1 / PostgreSQL 18 / Chrome):** frontend/backend typecheck and build; baseline frontend 27/27 and backend 23/23 plus demo/navigation; smoke, 22 routes at two widths, browser UX regressions, demo dev, M1 identity fixture and production demo preview; real M3/M4 browser, M1 browser/inbox/local HTTP, M2 browser and M5 browser; fresh/legacy/partial migration checks; serial HTTP/PostgreSQL suite 35/35 including M1/M2/M5 and M3/M4, with a targeted M3/M4 rerun including raw role denial, deadline validation, ledger rollback, participant-write rollback, suspension and tied history beyond 50. Both package audits reported zero vulnerabilities. The browser fixture runs intercept API requests; the local E2E runs do not.
+
 **M1: Development implemented — Pending final acceptance.** Owner đã chấp thuận hướng kiến trúc và triển khai; sáu nhóm M1 đã được triển khai ở phạm vi phát triển. Kiểm thử tự động local đạt, nhưng không thay nghiệm thu thủ công hay kiểm tích hợp shared. Không đánh dấu production-ready.
 
 **M2: Development implemented — Pending final acceptance.** Owner đã rà soát và chấp thuận báo cáo phát triển cùng kiến trúc cốt lõi của M2; tám nhóm M2 đã hoàn tất triển khai và kiểm thử tự động local. Owner quyết định hoãn toàn bộ nghiệm thu thủ công M1 và M2 đến giai đoạn tích hợp và nghiệm thu toàn hệ thống sau khi hoàn thành tất cả các module được giao. Không đánh dấu nghiệm thu thủ công, tích hợp cloud hay production-ready là hoàn tất.
@@ -36,19 +44,19 @@
 | M2.6 | Dev 1 | Đã triển khai — search literal SQL, context/type/answered/sort và meta tổng, validate code/UUID | Test tải thực và manual |
 | M2.7 | Dev 1 | Đã triển khai — follow riêng theo tài khoản, giữ qua phiên, danh mục và trang môn; tương thích archive catalog M5 | Manual và PostgREST thực |
 | M2.8 | Dev 1 | Đã triển khai — review 5 tiêu chí, named/anonymous, duplicate 409, aggregate PUBLISHED theo course/lecturer | Manual, queue PostgREST và staging |
-| M3.1 | Dev 2 | Đã triển khai (local/mock) — hierarchy khoa/môn, dynamic semesters UI, kiểm faculty-course & SDK errors | Kiểm tích hợp Supabase/PostgREST thực và nghiệm thu thủ công |
-| M3.2 | Dev 2 | Đã triển khai (local/mock) — URL-first `http/https`, bỏ `fileSize` giả, hash metadata đúng mô tả | Kiểm tích hợp DB + migration `202612101100_dev2_m3_m4_resources_collaboration.sql` trên staging |
-| M3.3 | Dev 2 | Đã triển khai (local/mock) — lọc/tìm kiếm escape `ilike`, phân trang `meta`, 404 `COURSE_NOT_FOUND` (không fallback), ẩn MSSV | Kiểm hiệu năng truy vấn & nghiệm thu thủ công trên DB thật |
-| M3.4 | Dev 2 | Đã triển khai (local/mock) — bỏ Karma quota tải, preview fallback/link ngoài an toàn, lỗi chi tiết + retry | Nghiệm thu thủ công nhiều host PDF (Drive/iframe chặn X-Frame-Options) |
-| M3.5 | Dev 2 | Đã triển khai (local/mock) — chỉ vote tài liệu `PUBLISHED`, đếm lại từ `document_votes`, ghi nhận `DOCUMENT_UPVOTED` 1 lần (không self-reward) | Kiểm concurrency thực trên PostgreSQL/staging với Dev 1 ledger |
-| M3.6 | Dev 2 | Đã triển khai (local/mock) — `GET /mine`, `PATCH /:docId`, `DELETE /:docId` soft-delete (`DELETED`), khóa sửa khi `HIDDEN_PENDING_REVIEW`, UI "Tài liệu của tôi" | Kiểm tích hợp moderation/staging và nghiệm thu thủ công |
-| M4.1 | Dev 2 | Đã triển khai (local/mock) — tìm kiếm/lọc nhóm, 404 `COURSE_NOT_FOUND`, phân trang `meta`, ẩn MSSV | Nghiệm thu thủ công + kiểm truy vấn DB thật |
-| M4.2 | Dev 2 | Đã triển khai (local/mock) — tạo nhóm có rollback chống orphan, ràng buộc tổng slot `<= maxMembers - 1`, `PATCH /:groupId` quản lý nhóm & đóng/mở tuyển | Kiểm transaction/staging trên Supabase thực |
-| M4.3 | Dev 2 | Đã triển khai (local/mock) — duyệt đơn điều kiện atomic `PENDING`, tăng slot lạc quan + kiểm capacity sau insert & bù rollback khi tranh chấp slot cuối (`409 SLOT_FULL`) | Kiểm đua song song 2 request thật trên PostgreSQL/staging |
-| M4.4 | Dev 2 | Đã triển khai (local/mock) — rời nhóm có kiểm soát (chặn LEAD rời khi chưa chuyển quyền), loại thành viên, chuyển quyền LEAD, tự gỡ quyền chat & bỏ gán task mở | Nghiệm thu thủ công hai tài khoản trên staging |
-| M4.5 | Dev 2 | Đã triển khai (local/mock) — CRUD Kanban, chỉnh sửa assignee/hạn chót inline, đồng bộ `completed_at`, bỏ hoàn toàn `+5 Karma` khi DONE | Nghiệm thu thủ công cùng thành viên nhóm |
-| M4.6 | Dev 2 | Đã triển khai (local/mock) — chia sẻ/xóa metadata tài liệu URL nhóm, kiểm thành viên, cảnh báo URL ngoài không tự thu hồi | Nghiệm thu thủ công quyền truy cập sau khi rời nhóm |
-| M4.7 | Dev 2 | Đã triển khai (local/mock) — DM 1-1 kiểm target tồn tại/verified/ACTIVE, chặn giả mạo `SYSTEM`, phân trang ngược DESC+`limit+1` đảo ASC + tải tin cũ hơn + làm mới/polling nhẹ; redact fail-closed thông báo `ANSWER_ACCEPTED` ẩn danh cũ | Nghiệm thu thủ công hai tài khoản, kiểm RLS/PostgREST & >50 tin nhắn trên DB thực |
+| M3.1 | Dev 2 | Integrated — catalog hierarchy, semester/type, active faculty-course guard and archived history | Shared catalog and manual |
+| M3.2 | Dev 2 | Integrated — verified URL-first share, metadata fingerprint, external-host disclosure | Manual external hosts |
+| M3.3 | Dev 2 | Integrated — literal filters, bounded stable pages, 400/404/error states | Shared performance and manual |
+| M3.4 | Dev 2 | Integrated — preview/link fallback and published-only download without quota | Manual host/embed permissions |
+| M3.5 | Dev 2 | Integrated — atomic vote/counters/once-only +5 via shared ledger; no self reward | Shared transaction and manual |
+| M3.6 | Dev 2 | Integrated — own list/edit/soft removal; hidden-state guard, no private duplicate metadata | Manual two-user and moderation |
+| M4.1 | Dev 2 | Integrated — validated course/recruitment/role/search filters, bounded pages | Shared performance and manual |
+| M4.2 | Dev 2 | Integrated — atomic group/LEAD/slots/chat creation and recruitment management | Shared migration and manual |
+| M4.3 | Dev 2 | Integrated — transactionally serialized last-slot approval and preserved application decisions | Shared concurrency and manual |
+| M4.4 | Dev 2 | Integrated — lead/member invariants, transfer, leave/removal and workspace/chat revocation | Manual two-user coverage |
+| M4.5 | Dev 2 | Integrated — member-only Kanban, assignment/deadlines, completion timestamps and no task Karma | Manual UX |
+| M4.6 | Dev 2 | Integrated — member-only group metadata, URL sharing, explicit external-host control | Manual external bytes and revocation |
+| M4.7 | Dev 2 | Integrated — verified DM eligibility, group ACL, tie-safe history beyond 50, REST polling, recipient inbox redaction | Shared PostgREST and manual |
 | M5.1 | Dev 1 | Đã triển khai — report học thuật (POST/COMMENT/COURSE_REVIEW/DOCUMENT), dedup 409, rate-limit 429, chặn 410 legacy; SQL/HTTP và Chrome local đạt | Manual, tích hợp nút report trên trang tài liệu Dev 2 và PostgREST thực |
 | M5.2 | Dev 1 | Đã triển khai — hàng đợi gom nhóm phân trang, auto-hide theo distinct reporters (ADMIN settings), hide/restore/soft-remove kể cả DOCUMENT (`PUBLISHED`/`HIDDEN_PENDING_REVIEW`/`DELETED`), không lộ ẩn danh, truy vết ẩn danh có audit bắt buộc | Manual, kiểm duyệt tài liệu tích hợp M3 Dev 2 và Supabase thực |
 | M5.3 | Dev 1 | Đã triển khai — quản trị user, warn/suspend (1/7/30 ngày)/permanent ban/restore, thu hồi phiên tức thì, tự hết hạn tạm đình chỉ không hồi sinh phiên cũ, ma trận ADMIN/MODERATOR & khóa chống mất admin cuối | Manual đa phiên, kiểm PostgREST và cookie HTTPS production |
@@ -58,11 +66,11 @@
 
 Đường source: FE `frontend/src/features/<domain>` và `services/types`; BE `backend/src/modules/<domain>`; SQL `database/schema/01..08`. Q&A kỹ thuật ở feed/course-review nhưng business owner cùng Dev 1. Có **35 bảng**, ledger ở SQL08, `notifications.reference_url` ở SQL07; nhận định cũ “thiếu DDL” không đúng.
 
-## Blocker bảo mật/dữ liệu chưa sửa (không nhầm với preparation)
+## Historical security and data gates (before integration)
 
 **Dev 1:** M1, M2 và M5 đã hoàn tất phát triển và kiểm thử tự động trên môi trường PostgreSQL/Chrome cô lập local (đang chờ nghiệm thu thủ công của owner ở giai đoạn tích hợp toàn hệ thống). Các gate còn mở phía Dev 1/tích hợp gồm: preflight dữ liệu trùng mã/email và backup/restore rehearsal trên Supabase shared, apply theo thứ tự M1 → M2 → M5, kiểm tra PostgREST/RLS/grants live (gồm quyền cột `archived_by`/`archive_reason` nếu bảng catalog còn mở `SELECT` trực tiếp), SMTP/HUST và cookie HTTPS production, cùng phối hợp Dev 2 cho `notifications.reference_url`, redaction thông báo ẩn danh legacy, và bỏ thưởng task cũ. JWT backend không là Supabase Auth.
 
-**Dev 2:** Đã triển khai phạm vi phát triển M3.1–M3.6, M4.1–M4.7 và Shared Notifications trên nhánh `dev2/resources-collaboration` kèm migration `database/migrations/202612101100_dev2_m3_m4_resources_collaboration.sql` và 12 unit/mock regression tests. Chưa áp dụng migration hay kiểm tích hợp/concurrency hai tài khoản trên Supabase/PostgreSQL staging thực; lưu ý URL tài liệu ngoài không tự thu hồi được trên host bên thứ ba. Dùng auth/status contracts Dev 1, không triển khai auth thứ hai.
+**Dev 2 historical handover:** Development on `dev2/resources-collaboration` supplied M3.1–M3.6, M4.1–M4.7 and notifications, migration `202612101100_dev2_m3_m4_resources_collaboration.sql` and 12 original mock-based regressions. The later integrated evidence above replaces mock-only coverage for key contracts. Shared PostgREST, backups, SMTP and manual acceptance remain open.
 
 Hai người test cross-module thay vì giao toàn bộ QA cho một người. Chưa biết actual DB schema/RLS/grants/backend production/mail/cloud/storage/backup; **không production-ready**.
 

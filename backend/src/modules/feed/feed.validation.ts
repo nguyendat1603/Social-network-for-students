@@ -53,8 +53,8 @@ export const feedFilterSchema = z.object({
   sort: z.enum(['new', 'hot', 'unanswered']).optional(),
   answered: searchBoolean.optional(),
   q: z.string().trim().max(200).optional(),
-  page: positiveInteger(1_000_000).default('1'),
-  limit: positiveInteger(50).default('20'),
+  page: positiveInteger(1_000_000).default(1),
+  limit: positiveInteger(50).default(20),
 });
 export const forumFilterSchema = feedFilterSchema
   .extend({ onlyAccepted: searchBoolean.optional() })

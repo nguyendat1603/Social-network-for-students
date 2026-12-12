@@ -90,3 +90,9 @@ export interface NotificationItem {
     avatar_url?: string | null;
   } | null;
 }
+
+export interface NotificationPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+}
