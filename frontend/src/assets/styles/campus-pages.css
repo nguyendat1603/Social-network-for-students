@@ -45,6 +45,7 @@ body:has(.campus-auth) { background: #f7f7f4; }
 .campus-auth summary { cursor: pointer; font-size: 13px; color: #697478; }
 .campus-auth details p { font-size: 13px; margin: 10px 0; }
 .campus-auth .campus-error { color: #9f2630; background: #f9edeb; padding: 12px; border-radius: 8px; }
+.campus-auth .campus-demo-notice { background: #fdf6e7; border: 1px solid #e6cfa0; color: #5b4111; padding: 12px 14px; border-radius: 8px; font-size: 13px; margin: 12px 0; }
 .campus-eyebrow { font-size: 10px; font-weight: 750; letter-spacing: .14em; color: #697478; }
 @media(max-width:1120px) { .campus-login { gap: 36px; padding: 40px; } }
 @media(max-width:810px) {

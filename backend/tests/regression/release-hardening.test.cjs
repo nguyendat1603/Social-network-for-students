@@ -87,11 +87,46 @@ test('deployment config preserves relative /api/v1, hardens .vercelignore, and a
 
   const backendEnvExample = fs.readFileSync(path.join(repoRoot, 'backend/.env.example'), 'utf8');
   assert.doesNotMatch(backendEnvExample, /^SUPABASE_PUBLISHABLE_KEY=|^SUPABASE_ANON_KEY=|^DATABASE_URL=|^DIRECT_URL=/m);
-  for (const key of ['NODE_ENV', 'HOST', 'PORT', 'CORS_ORIGIN', 'TRUSTED_PROXY_CIDRS', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'JWT_ACCESS_SECRET', 'IDENTITY_OTP_PEPPER', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM']) {
+  for (const key of ['NODE_ENV', 'HOST', 'PORT', 'CORS_ORIGIN', 'TRUSTED_PROXY_CIDRS', 'AUTH_DEMO_MODE', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'JWT_ACCESS_SECRET', 'IDENTITY_OTP_PEPPER', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM']) {
     assert.match(backendEnvExample, new RegExp(`^${key}=`, 'm'), `backend/.env.example must define ${key}`);
   }
+  assert.match(backendEnvExample, /^AUTH_DEMO_MODE=false$/m);
 
   const apiConfigSource = fs.readFileSync(path.join(frontendSrc, 'config/api.config.ts'), 'utf8');
   assert.doesNotMatch(apiConfigSource, /VITE_SUPABASE_URL|VITE_SUPABASE_PUBLISHABLE_KEY/);
   assert.match(apiConfigSource, /return production \? '\/api\/v1'/);
+});
+
+test('AUTH_DEMO_MODE defaults to false and rejects production or non-loopback configuration at startup', () => {
+  const validLocalEnv = {
+    NODE_ENV: 'development',
+    HOST: '127.0.0.1',
+    CORS_ORIGIN: 'http://localhost:5173',
+    SUPABASE_URL: 'https://example-project-ref.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-placeholder',
+    JWT_ACCESS_SECRET: 'a'.repeat(64),
+    IDENTITY_OTP_PEPPER: 'b'.repeat(64),
+  };
+
+  function loadWithEnv(overrides) {
+    const load = createTypeScriptLoader(
+      { dotenv: { config: () => ({}) } },
+      { process: { env: { ...validLocalEnv, ...overrides } }, URL }
+    );
+    return load(path.join(backendSrc, 'config/env.config.ts')).envConfig;
+  }
+
+  assert.equal(loadWithEnv({}).authDemoMode, false);
+  const demoOk = loadWithEnv({ AUTH_DEMO_MODE: 'true' });
+  assert.equal(demoOk.authDemoMode, true);
+
+  assert.throws(() => loadWithEnv({
+    AUTH_DEMO_MODE: 'true',
+    NODE_ENV: 'production',
+    CORS_ORIGIN: 'https://campus-social-students.vercel.app',
+  }), /AUTH_DEMO_MODE/);
+  assert.throws(() => loadWithEnv({ AUTH_DEMO_MODE: 'true', NODE_ENV: 'staging' }), /AUTH_DEMO_MODE/);
+  assert.throws(() => loadWithEnv({ AUTH_DEMO_MODE: 'true', HOST: '0.0.0.0' }), /HOST/);
+  assert.throws(() => loadWithEnv({ AUTH_DEMO_MODE: 'true', CORS_ORIGIN: 'https://campus-social-students.vercel.app' }), /CORS_ORIGIN/);
+  assert.throws(() => loadWithEnv({ AUTH_DEMO_MODE: 'true', TRUSTED_PROXY_CIDRS: '10.0.0.0/8' }), /TRUSTED_PROXY_CIDRS/);
 });

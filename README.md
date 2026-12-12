@@ -62,6 +62,25 @@ npm run dev -- --no-open
 
 Lệnh trên chạy BE `localhost:4000`, chờ health rồi FE `localhost:5173`; cần env/dependency và cổng trống. Health chỉ kiểm HTTP, không chứng minh DB. Chạy riêng: `npm run dev:backend`, `npm run dev:frontend`.
 
+### Local Academic Demonstration (Demo Auth Mode)
+
+To demonstrate the full application locally with real Supabase persistence without external SMTP delivery:
+
+1. In `backend/.env`, set:
+   - `NODE_ENV=development`
+   - `HOST=127.0.0.1`
+   - `CORS_ORIGIN=http://localhost:5173`
+   - `AUTH_DEMO_MODE=true`
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and two independent 64-hex secrets for `JWT_ACCESS_SECRET` and `IDENTITY_OTP_PEPPER`
+2. Start both servers locally: `npm run dev`
+3. Open `http://localhost:5173/register-edu`, enter any valid email address, full name, and password (10–100 characters), then verify with the fixed OTP **`123456`**.
+4. Log in normally at `http://localhost:5173/login`. Password recovery (`/forgot-password`) with OTP **`123456`** works **only for demo-created accounts**.
+
+Security guarantees:
+- `AUTH_DEMO_MODE` is `false` by default (preserving HUST-only `@hust.edu.vn`/`@sis.hust.edu.vn` registration and real email OTP outside demo mode).
+- Backend startup rejects `AUTH_DEMO_MODE=true` in `production` or with non-loopback `HOST`/`CORS_ORIGIN`.
+- Demo-created accounts are persisted in Supabase with normal scrypt password hashing, JWTs, and `VERIFIED_STUDENT` authorization (never auto-`ADMIN`), and demo OTP cannot verify or reset existing real accounts.
+
 ### Demo không cần backend
 
 ```powershell

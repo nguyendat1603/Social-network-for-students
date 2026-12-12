@@ -81,3 +81,8 @@ export interface AuthSessionResponse {
   accessToken: string;
   user: AcademicProfile;
 }
+
+export interface AuthModeResponse {
+  demoMode: boolean;
+  demoOtpCode: string | null;
+}

@@ -4,3 +4,8 @@ export function isHustEmail(value: string) {
   return Boolean(name && !/\s/.test(name) && !extra && domain && domains.has(domain) &&
     value.trim().split('@').length === 2);
 }
+
+export function isValidEmail(value: string) {
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+}

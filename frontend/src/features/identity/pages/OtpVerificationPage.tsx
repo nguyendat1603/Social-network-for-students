@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { APP_ROUTES } from '../../../config/routes.config';
 import { identityService } from '../../../services/identity.service';
-import { isHustEmail } from '../email-policy';
+import { isHustEmail, isValidEmail } from '../email-policy';
+import { useAuthDemoMode } from '../useAuthDemoMode';
 
 export const OtpVerificationPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const state = (location.state || {}) as { email?: string; message?: string; sentAt?: number };
+  const state = (location.state || {}) as { email?: string; message?: string; sentAt?: number; demoMode?: boolean };
+  const { demoMode, demoOtpCode } = useAuthDemoMode(Boolean(state.demoMode));
   const [email, setEmail] = useState(state.email || '');
   const [otpCode, setOtpCode] = useState('');
   const [password, setPassword] = useState('');
@@ -24,7 +26,12 @@ export const OtpVerificationPage: React.FC = () => {
 
   async function submit(operation: 'verify' | 'resend') {
     if (busy || (operation === 'resend' && cooldown)) return;
-    if (!isHustEmail(email)) { setError('Vui lòng dùng email @hust.edu.vn hoặc @sis.hust.edu.vn.'); return; }
+    if (demoMode) {
+      if (!isValidEmail(email)) { setError('Vui lòng nhập địa chỉ email hợp lệ.'); return; }
+    } else if (!isHustEmail(email)) {
+      setError('Vui lòng dùng email @hust.edu.vn hoặc @sis.hust.edu.vn.');
+      return;
+    }
     setBusy(operation); setError(''); setInfo('');
     try {
       if (operation === 'resend') {
@@ -41,11 +48,17 @@ export const OtpVerificationPage: React.FC = () => {
   return <main className="campus-auth" style={{ display: 'grid', placeItems: 'center', padding: 24 }}>
     <section className="campus-auth-card">
       <h1>Xác thực OTP Email sinh viên</h1>
-      <p>Nhập mã 6 chữ số gửi đến hộp thư và mật khẩu tài khoản. Mã có hiệu lực 5 phút, tối đa 5 lần thử.</p>
+      {demoMode ? (
+        <div className="campus-demo-notice" role="status">
+          <strong>Chế độ demo cục bộ đang bật:</strong> Nhập mã OTP cố định <strong>{demoOtpCode || '123456'}</strong> cùng mật khẩu tài khoản vừa đăng ký (chỉ áp dụng cho tài khoản demo mới tạo, không áp dụng cho tài khoản thật sẵn có).
+        </div>
+      ) : (
+        <p>Nhập mã 6 chữ số gửi đến hộp thư và mật khẩu tài khoản. Mã có hiệu lực 5 phút, tối đa 5 lần thử.</p>
+      )}
       {info && <p role="status">{info}</p>}
       {error && <p className="campus-error" role="alert">{error}</p>}
       <form aria-busy={Boolean(busy)} onSubmit={e => { e.preventDefault(); void submit('verify'); }}>
-        <label htmlFor="verify-email">Email sinh viên HUST</label>
+        <label htmlFor="verify-email">{demoMode ? 'Email tài khoản' : 'Email sinh viên HUST'}</label>
         <input id="verify-email" type="email" autoComplete="email" required maxLength={255} value={email} onChange={e => setEmail(e.target.value)} />
         <label htmlFor="verify-otp">Mã OTP (6 chữ số)</label>
         <input id="verify-otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otpCode} onChange={e => setOtpCode(e.target.value)} />

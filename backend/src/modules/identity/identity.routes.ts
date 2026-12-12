@@ -4,8 +4,8 @@ import { authMiddleware } from '../../common/middlewares/auth.middleware';
 import { verifiedStudentMiddleware } from '../../common/middlewares/verified-student.middleware';
 import { verifyAccessToken } from '../../common/utils/jwt.util';
 import { AppError, sendSuccess } from '../../common/utils/response.util';
-import { envConfig } from '../../config/env.config';
-import { identityRepository } from './identity.repository';
+import { envConfig, isLoopbackAddress } from '../../config/env.config';
+import { DEMO_AUTH_OTP_CODE, identityRepository } from './identity.repository';
 import { identityService } from './identity.service';
 import { loginSchema, registerEduSchema, resendOtpSchema, resetPasswordSchema,
   updateAcademicProfileSchema, updateAnonymousHandleSchema, verifyOtpSchema } from './identity.validation';
@@ -20,6 +20,13 @@ const ip = (req: Request) => req.ip || 'unknown';
 const endpoint = (handler: (req: Request, res: Response) => unknown | Promise<unknown>): RequestHandler =>
   (req, res, next) => { Promise.resolve().then(() => handler(req, res)).catch(next); };
 
+const demoLoopbackGuard: RequestHandler = (req, _res, next) => {
+  if (envConfig.authDemoMode && !isLoopbackAddress(req.socket?.remoteAddress || req.ip)) {
+    next(new AppError('Chế độ demo xác thực chỉ cho phép truy cập từ máy cục bộ (loopback).', 403, 'DEMO_MODE_LOOPBACK_ONLY'));
+    return;
+  }
+  next();
+};
 const sessionRequest: RequestHandler = (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   const origin = req.get('Origin');
@@ -43,15 +50,21 @@ router.get('/catalog', endpoint(async (req, res) => sendSuccess(res, await ident
   includeArchived: req.query.includeArchived === 'true',
 }))));
 router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-router.post('/register-edu', endpoint(async (req, res) =>
+router.get('/auth-mode', endpoint((req, res) => {
+  const demoActive = Boolean(envConfig.authDemoMode) && isLoopbackAddress(req.socket?.remoteAddress || req.ip);
+  return sendSuccess(res, demoActive
+    ? { demoMode: true, demoOtpCode: DEMO_AUTH_OTP_CODE }
+    : { demoMode: false, demoOtpCode: null });
+}));
+router.post('/register-edu', demoLoopbackGuard, endpoint(async (req, res) =>
   sendSuccess(res, await identityService.registerWithEduEmail(registerEduSchema.parse(req.body), ip(req)), null, 202)));
-router.post('/resend-otp', endpoint(async (req, res) =>
+router.post('/resend-otp', demoLoopbackGuard, endpoint(async (req, res) =>
   sendSuccess(res, await identityService.resendEduOtp(resendOtpSchema.parse(req.body).email, ip(req)), null, 202)));
-router.post('/verify-otp', sessionRequest, endpoint(async (req, res) =>
+router.post('/verify-otp', demoLoopbackGuard, sessionRequest, endpoint(async (req, res) =>
   sessionResponse(res, await identityService.verifyEduOtp(verifyOtpSchema.parse(req.body), ip(req)))));
-router.post('/forgot-password', endpoint(async (req, res) =>
+router.post('/forgot-password', demoLoopbackGuard, endpoint(async (req, res) =>
   sendSuccess(res, await identityService.forgotPassword(resendOtpSchema.parse(req.body).email, ip(req)), null, 202)));
-router.post('/reset-password', endpoint(async (req, res) =>
+router.post('/reset-password', demoLoopbackGuard, endpoint(async (req, res) =>
   sendSuccess(res, await identityService.resetPassword(resetPasswordSchema.parse(req.body), ip(req)))));
 router.post('/login', sessionRequest, endpoint(async (req, res) =>
   sessionResponse(res, await identityService.login(loginSchema.parse(req.body), ip(req)))));

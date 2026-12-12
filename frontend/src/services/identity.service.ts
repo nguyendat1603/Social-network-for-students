@@ -2,6 +2,7 @@ import { apiRequest } from './api.client';
 import { clearSession, persistSession, readSession, serializeSessionMutation, sessionOptions } from './session.client';
 import {
   AcademicProfile,
+  AuthModeResponse,
   AuthSessionResponse,
   CourseItem,
   FacultyItem,
@@ -21,6 +22,7 @@ function establishSession(endpoint: string, payload: unknown) {
 }
 
 export const identityService = {
+  getAuthMode() { return apiRequest<AuthModeResponse>('/identity/auth-mode'); },
   getCatalog() {
     return apiRequest<{ faculties: FacultyItem[]; courses: CourseItem[] }>(
       '/identity/catalog'

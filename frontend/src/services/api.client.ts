@@ -22,7 +22,7 @@ export async function apiRequest<T>(
 }
 
 const sessionEndpoints = new Set([
-  '/identity/login', '/identity/register-edu', '/identity/verify-otp', '/identity/resend-otp',
+  '/identity/auth-mode', '/identity/login', '/identity/register-edu', '/identity/verify-otp', '/identity/resend-otp',
   '/identity/forgot-password', '/identity/reset-password', '/identity/refresh', '/identity/logout', '/identity/oauth/school/callback',
 ]);
 

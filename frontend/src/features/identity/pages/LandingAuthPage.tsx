@@ -4,10 +4,12 @@ import { useAuth } from '../../../hooks/useAuth';
 import { identityService } from '../../../services/identity.service';
 import { APP_ROUTES } from '../../../config/routes.config';
 import { useDemoStore } from '../../../demo/demo.store';
+import { useAuthDemoMode } from '../useAuthDemoMode';
 
 export const LandingAuthPage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { demoMode, demoOtpCode } = useAuthDemoMode();
   const enterMock = useDemoStore(state => state.enter);
   const exitMock = useDemoStore(state => state.exit);
   const [email, setEmail] = useState('');
@@ -51,6 +53,11 @@ export const LandingAuthPage: React.FC = () => {
       <p className="campus-eyebrow">CHÀO MỪNG TRỞ LẠI</p>
       <h2 id="login-title">Đăng nhập vào campus</h2>
       <p>Dùng email trường hoặc tài khoản mock để tiếp tục.</p>
+      {demoMode && (
+        <div className="campus-demo-notice" role="status">
+          <strong>Chế độ demo cục bộ đang bật:</strong> Có thể đăng ký bằng mọi email hợp lệ với mã OTP cố định <strong>{demoOtpCode || '123456'}</strong> (lưu trực tiếp trên Supabase), sau đó đăng nhập bình thường.
+        </div>
+      )}
       <p id="mock-login-note">Tài khoản mock để xem thử: <strong>gakusei</strong> · Mật khẩu: <strong>4444</strong>. Chỉ xem dữ liệu mẫu, không thay đổi dữ liệu thật.</p>
       {error && <p role="alert" className="campus-error">{error}</p>}
       <p>Chưa xác minh email? <Link to="/verify-otp">Tiếp tục xác minh</Link></p>

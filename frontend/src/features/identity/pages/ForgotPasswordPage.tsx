@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { identityService } from '../../../services/identity.service';
+import { useAuthDemoMode } from '../useAuthDemoMode';
 
 export const ForgotPasswordPage: React.FC = () => {
   const navigate = useNavigate();
+  const { demoMode, demoOtpCode } = useAuthDemoMode();
   const [email, setEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [password, setPassword] = useState('');
@@ -41,10 +43,16 @@ export const ForgotPasswordPage: React.FC = () => {
 
   return <main className="campus-auth campus-login"><section className="campus-auth-card">
     <p className="campus-eyebrow">KHÔI PHỤC TÀI KHOẢN</p><h1>Đặt lại mật khẩu</h1>
-    <p>Mã xác minh sẽ được gửi nếu địa chỉ có thể nhận yêu cầu.</p>
+    {demoMode ? (
+      <div className="campus-demo-notice" role="status">
+        <strong>Chế độ demo cục bộ đang bật:</strong> Chỉ các tài khoản tạo trong chế độ demo mới có thể khôi phục bằng mã OTP cố định <strong>{demoOtpCode || '123456'}</strong>. Tài khoản thật sẵn có không thể đặt lại bằng OTP demo.
+      </div>
+    ) : (
+      <p>Mã xác minh sẽ được gửi nếu địa chỉ có thể nhận yêu cầu.</p>
+    )}
     {message && <p role="status">{message}</p>}{error && <p role="alert" className="campus-error">{error}</p>}
     <form onSubmit={request}>
-      <label htmlFor="recovery-email">Email trường</label>
+      <label htmlFor="recovery-email">{demoMode ? 'Email tài khoản' : 'Email trường'}</label>
       <input id="recovery-email" type="email" required maxLength={255} autoComplete="email" value={email}
         onChange={e => { setEmail(e.target.value); setRequested(false); setOtpCode(''); setMessage(''); }} />
       <button disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi mã khôi phục'}</button>

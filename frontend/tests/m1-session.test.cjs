@@ -74,3 +74,15 @@ test('logout uses cookie and bearer; failure cannot appear as success', async ()
   assert.equal(h.readSession(), null);
   assert.equal(h.calls.every(call => call.route === '/identity/logout' && call.options.credentials === 'include'), true);
 });
+
+test('email-policy keeps HUST-only check strict while isValidEmail accepts general emails', () => {
+  const src = path.join(__dirname, '../src');
+  const load = createTypeScriptLoader();
+  const { isHustEmail, isValidEmail } = load(path.join(src, 'features/identity/email-policy.ts'));
+  assert.equal(isHustEmail('student@hust.edu.vn'), true);
+  assert.equal(isHustEmail('student@gmail.com'), false);
+  assert.equal(isValidEmail('student@gmail.com'), true);
+  assert.equal(isValidEmail('student@sis.hust.edu.vn'), true);
+  assert.equal(isValidEmail('not-an-email'), false);
+  assert.equal(isValidEmail('bad @gmail.com'), false);
+});
