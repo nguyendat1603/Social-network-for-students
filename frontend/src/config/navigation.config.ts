@@ -20,7 +20,7 @@ export const CAMPUS_NAV_GROUPS: Array<{ id: string; label: string; items: Campus
   { id: 'personal', label: 'Cá nhân', items: [
     { label: 'Tin nhắn', to: APP_ROUTES.MESSENGER, icon: 'message' },
     { label: 'Thông báo', to: APP_ROUTES.NOTIFICATIONS, icon: 'bell' },
-    { label: 'Uy tín & đặc quyền', to: APP_ROUTES.ACADEMIC_KARMA, icon: 'spark' },
+    { label: 'Uy tín học thuật', to: APP_ROUTES.ACADEMIC_KARMA, icon: 'spark' },
   ] },
 ];
 

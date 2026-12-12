@@ -46,6 +46,9 @@ export interface CommentItem {
   created_at: string;
   author?: PostAuthorInfo;
   permissions?: ContentPermissions;
+  currentVote?: VoteType | null;
+  canBeAccepted?: boolean;
+  viewerOwns?: boolean;
   replies?: CommentItem[];
 }
 
@@ -69,9 +72,19 @@ export interface PostItem {
   created_at: string;
   author?: PostAuthorInfo;
   permissions?: ContentPermissions;
+  currentVote?: VoteType | null;
   faculty?: { id: string; code: string; name: string } | null;
   course?: { id: string; code: string; name: string } | null;
   attachments?: PostAttachmentItem[];
   courseTags?: CourseTagItem[];
   comments?: CommentItem[];
+}
+
+export interface FollowedCourse {
+  id: string;
+  code: string;
+  name: string;
+  faculty_id: string;
+  credits: number;
+  available: boolean;
 }

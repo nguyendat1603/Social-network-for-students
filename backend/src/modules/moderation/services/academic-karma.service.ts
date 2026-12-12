@@ -1,16 +1,21 @@
-import { supabase } from '../../../database';
 import { PRIVILEGE_TIERS } from '../../../common/constants/karma-rules.constant';
 import { AppError } from '../../../common/errors/app.error';
+import { communityRpc } from '../../feed/feed.repository';
+import { moderationRpc } from '../moderation.rpc';
 import {
+  KarmaHistoryQuery,
   KarmaLeaderboardItem,
   KarmaLeaderboardQuery,
+  KarmaLedgerItem,
   KarmaSummaryResponse,
+  PaginationMeta,
 } from '../moderation.types';
 
 export class AcademicKarmaService {
   /**
-   * Records a Karma transaction in `karma_ledger` and updates `users.karma_points`.
-   * Ignores self-rewards or duplicate one-time rewards gracefully.
+   * Preserved shared contract for Developer 1 & Developer 2.
+   * Atomically inserts into `karma_ledger` (deduplicated via uq_karma_ledger_event)
+   * and updates `users.karma_points` in a single PostgreSQL transaction.
    */
   async recordKarmaTransaction(params: {
     userId: string;
@@ -20,60 +25,23 @@ export class AcademicKarmaService {
     referenceType: string;
     referenceId: string;
   }): Promise<void> {
-    if (params.actorUserId && params.actorUserId === params.userId) {
+    if (params.pointsDelta > 0 && params.actorUserId && params.actorUserId === params.userId) {
       return;
     }
 
-    const { error: ledgerError } = await supabase.from('karma_ledger').insert({
-      user_id: params.userId,
-      action_type: params.actionType,
-      points_delta: params.pointsDelta,
-      reference_type: params.referenceType,
-      reference_id: params.referenceId,
+    await communityRpc<number>('m2_record_karma', {
+      p_user: params.userId,
+      p_actor: params.actorUserId ?? null,
+      p_action: params.actionType,
+      p_delta: params.pointsDelta,
+      p_type: params.referenceType,
+      p_ref: params.referenceId,
     });
-
-    if (ledgerError) {
-      // Unique constraint violation (PostgreSQL 23505) means this one-time reward was already granted
-      if (ledgerError.code === '23505') {
-        return;
-      }
-      throw new AppError(
-        'Không thể ghi nhận giao dịch điểm Karma.',
-        500,
-        'KARMA_LEDGER_ERROR'
-      );
-    }
-
-    const { data: user, error: userFetchError } = await supabase
-      .from('users')
-      .select('karma_points')
-      .eq('id', params.userId)
-      .maybeSingle();
-
-    if (userFetchError) {
-      throw new AppError(
-        'Không thể đọc điểm Karma hiện tại của người dùng.',
-        500,
-        'KARMA_USER_FETCH_ERROR'
-      );
-    }
-
-    if (user) {
-      const { error: userUpdateError } = await supabase
-        .from('users')
-        .update({ karma_points: (user.karma_points || 0) + params.pointsDelta })
-        .eq('id', params.userId);
-
-      if (userUpdateError) {
-        throw new AppError(
-          'Không thể cập nhật tổng điểm Karma của người dùng.',
-          500,
-          'KARMA_USER_UPDATE_ERROR'
-        );
-      }
-    }
   }
 
+  /**
+   * M5-D09: Badge recognition only — never imposes daily download limits or group creation blocks.
+   */
   getTierForKarma(karmaPoints: number) {
     if (karmaPoints < 0) return PRIVILEGE_TIERS.RESTRICTED;
     if (karmaPoints >= PRIVILEGE_TIERS.TRUSTED_SCHOLAR.minKarma) {
@@ -85,175 +53,58 @@ export class AcademicKarmaService {
     return PRIVILEGE_TIERS.VERIFIED_MEMBER;
   }
 
-  /**
-   * Gets Karma summary and recent transaction ledger for a student.
-   */
-  async getMyKarmaSummary(userId: string): Promise<KarmaSummaryResponse> {
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id, karma_points')
-      .eq('id', userId)
-      .maybeSingle();
+  async getMyKarmaSummary(
+    userId: string,
+    query: KarmaHistoryQuery = {}
+  ): Promise<KarmaSummaryResponse> {
+    return moderationRpc<KarmaSummaryResponse>('m5_karma_summary', {
+      p_user: userId,
+      p_page: query.page ?? 1,
+      p_limit: query.limit ?? 20,
+    });
+  }
 
-    if (userError || !user) {
-      throw new AppError('Không tìm thấy người dùng.', 404, 'USER_NOT_FOUND');
-    }
-
-    const currentKarma = user.karma_points ?? 0;
-    const tier = this.getTierForKarma(currentKarma);
-
-    let nextTierPoints: number | null = null;
-    let tierCode = 'VERIFIED_MEMBER';
-
-    if (currentKarma < 0) {
-      tierCode = 'RESTRICTED';
-      nextTierPoints = 0 - currentKarma;
-    } else if (currentKarma < PRIVILEGE_TIERS.ACTIVE_CONTRIBUTOR.minKarma) {
-      tierCode = 'VERIFIED_MEMBER';
-      nextTierPoints = PRIVILEGE_TIERS.ACTIVE_CONTRIBUTOR.minKarma - currentKarma;
-    } else if (currentKarma < PRIVILEGE_TIERS.TRUSTED_SCHOLAR.minKarma) {
-      tierCode = 'ACTIVE_CONTRIBUTOR';
-      nextTierPoints = PRIVILEGE_TIERS.TRUSTED_SCHOLAR.minKarma - currentKarma;
-    } else {
-      tierCode = 'TRUSTED_SCHOLAR';
-      nextTierPoints = null; // Reached highest tier
-    }
-
-    const { data: transactions, error: txError } = await supabase
-      .from('karma_ledger')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(30);
-
-    if (txError) {
-      throw new AppError(txError.message, 500, 'DB_ERROR');
-    }
-
-    const list = transactions || [];
-    let totalEarned = 0;
-    let totalDeducted = 0;
-
-    for (const tx of list) {
-      if (tx.points_delta > 0) {
-        totalEarned += tx.points_delta;
-      } else {
-        totalDeducted += Math.abs(tx.points_delta);
-      }
-    }
-
-    return {
-      currentKarma,
-      tier: {
-        tierCode,
-        badgeLabel: tier.badgeLabel,
-        dailyDownloadLimit: tier.dailyDownloadLimit,
-        canCreateCustomGroup: tier.canCreateCustomGroup,
-        nextTierPoints,
-      },
-      stats: {
-        totalEarned,
-        totalDeducted,
-        transactionsCount: list.length,
-      },
-      recentTransactions: list,
+  async getMyKarmaHistory(
+    userId: string,
+    query: KarmaHistoryQuery = {}
+  ): Promise<{ items: KarmaLedgerItem[]; meta: PaginationMeta }> {
+    const summary = await this.getMyKarmaSummary(userId, query);
+    return summary.history ?? {
+      items: summary.recentTransactions,
+      meta: { page: query.page ?? 1, limit: query.limit ?? 20, total: summary.stats.transactionsCount },
     };
   }
 
-  /**
-   * Leaderboard of top academic contributors.
-   */
   async getKarmaLeaderboard(
     query: KarmaLeaderboardQuery
-  ): Promise<KarmaLeaderboardItem[]> {
-    const limit = query.limit || 20;
-
-    const dbQuery = supabase
-      .from('users')
-      .select(
-        `
-        id,
-        karma_points,
-        role,
-        is_verified_student,
-        academic_profile:academic_profiles(full_name, avatar_url, major, faculty_id)
-      `
-      )
-      .eq('is_verified_student', true)
-      .order('karma_points', { ascending: false })
-      .limit(limit);
-
-    const { data, error } = await dbQuery;
-    if (error) {
-      throw new AppError(error.message, 500, 'DB_ERROR');
-    }
-
-    let items = (data || []).map((u, index) => {
-      const profile = Array.isArray(u.academic_profile)
-        ? u.academic_profile[0]
-        : u.academic_profile;
-      const tier = this.getTierForKarma(u.karma_points ?? 0);
-
-      return {
-        rank: index + 1,
-        userId: u.id,
-        fullName: profile?.full_name || 'Sinh viên',
-        avatarUrl: profile?.avatar_url || null,
-        studentCode: null,
-        major: profile?.major || null,
-        facultyId: profile?.faculty_id || null,
-        karmaPoints: u.karma_points ?? 0,
-        badgeLabel: tier.badgeLabel,
-      };
-    });
-
-    if (query.facultyId) {
-      items = items.filter((item) => item.facultyId === query.facultyId);
-      // Recompute rank after faculty filter
-      items = items.map((item, idx) => ({ ...item, rank: idx + 1 }));
-    }
-
-    return items;
-  }
-
-  /**
-   * Recalculates karma points for a single user from ledger.
-   */
-  async recalculateKarmaForUser(userId: string): Promise<number> {
-    const { data: ledger, error } = await supabase
-      .from('karma_ledger')
-      .select('points_delta')
-      .eq('user_id', userId);
-
-    if (error) {
-      throw new AppError(error.message, 500, 'DB_ERROR');
-    }
-
-    const totalKarma = (ledger || []).reduce(
-      (sum, row) => sum + (row.points_delta || 0),
-      0
+  ): Promise<{ items: KarmaLeaderboardItem[]; meta: PaginationMeta }> {
+    return moderationRpc<{ items: KarmaLeaderboardItem[]; meta: PaginationMeta }>(
+      'm5_karma_leaderboard',
+      {
+        p_faculty: query.facultyId ?? null,
+        p_page: query.page ?? 1,
+        p_limit: query.limit ?? 20,
+      }
     );
-
-    await supabase
-      .from('users')
-      .update({ karma_points: totalKarma })
-      .eq('id', userId);
-
-    return totalKarma;
   }
 
   /**
-   * Recalculates karma points for all users (e.g. daily cron job).
+   * M5-D09: Bulk/historical Karma recalculation is retired to protect historical ledger balances.
    */
-  async recalculateAllKarma(): Promise<{ processedUsers: number }> {
-    const { data: users, error } = await supabase.from('users').select('id');
-    if (error || !users) return { processedUsers: 0 };
+  async recalculateKarmaForUser(_userId: string): Promise<never> {
+    throw new AppError(
+      'Tính năng tính lại điểm Karma lịch sử đã được vô hiệu hóa để bảo toàn số dư sổ cái.',
+      410,
+      'FEATURE_RETIRED'
+    );
+  }
 
-    for (const user of users) {
-      await this.recalculateKarmaForUser(user.id);
-    }
-
-    return { processedUsers: users.length };
+  async recalculateAllKarma(): Promise<never> {
+    throw new AppError(
+      'Tính năng tính lại điểm Karma hàng loạt đã được vô hiệu hóa để bảo toàn số dư sổ cái.',
+      410,
+      'FEATURE_RETIRED'
+    );
   }
 }
 

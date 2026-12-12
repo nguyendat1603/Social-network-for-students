@@ -11,8 +11,11 @@ const m1Ui = process.argv[3] === 'm1-identity';
 const m1Inbox = process.argv[3] === 'm1-local-inbox';
 const m1Local = m1Inbox || process.argv[3] === 'm1-local-e2e';
 const m1Running = m1Local || process.argv[3] === 'm1-running-readonly';
+const m2Local = process.argv[3] === 'm2-local-e2e';
+const m5Local = process.argv[3] === 'm5-local-e2e';
+const integrationLocal = process.argv[3] === 'integration-local-e2e';
 const allRoutes = process.argv[3] === 'all-routes' || regressions;
-const demoTest = allRoutes || m1Ui || m1Running ? undefined : process.argv[3]; // demo-dev or demo-prod
+const demoTest = allRoutes || m1Ui || m1Running || m2Local || m5Local || integrationLocal ? undefined : process.argv[3];
 const artifacts = path.join(process.env.LOCALAPPDATA, 'Temp', 'opencode', `campus-shell-${Date.now()}-${process.pid}`);
 mkdirSync(artifacts, { recursive: true });
 const browser = spawn(process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
@@ -86,6 +89,7 @@ async function main() {
       }
       if (regressions) {
         if (pathname.endsWith('/identity/catalog') && catalogMode === 'empty') data = { faculties: [], courses: [] };
+        if (pathname.endsWith('/resources/hierarchy') && catalogMode === 'empty') data = [];
         if (pathname.endsWith('/communication/conversations')) data = ['A','B'].map(id => ({id, type:'DIRECT', created_at:'2026-11-12T08:00:00Z', last_message_at:'2026-11-12T08:00:00Z', participants:[{user_id:'peer-'+id,user:{id:'peer-'+id,full_name:'Peer '+id}}]}));
         if (pathname.endsWith('/A/messages') || pathname.endsWith('/B/messages')) { const id = pathname.split('/').at(-2); data = [{id:'msg-'+id, conversation_id:id, sender_id:'peer-'+id, message_type:'TEXT', content:'Private message '+id, created_at:'2026-11-12T08:00:00Z', sender:{full_name:'Peer '+id}}]; }
       }
@@ -116,9 +120,9 @@ async function main() {
     await send('Runtime.enable');
     await send('Network.enable');
     // Fixture modes intercept every API request. Explicit real-local modes do not.
-    if (!m1Running) await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
+    if (!m1Running && !m2Local && !m5Local && !integrationLocal) await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/*' }] });
     let authScript;
-    if (!demoTest && !m1Ui && !m1Running) authScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    if (!demoTest && !m1Ui && !m1Running && !m2Local && !m5Local && !integrationLocal) authScript = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       if (location.origin === new URL(${JSON.stringify(baseUrl)}).origin && !localStorage.getItem('mxh_hssv_access_token')) {
         localStorage.setItem('mxh_hssv_access_token', 'browser-test-only');
         localStorage.setItem('mxh_hssv_user', JSON.stringify({ userId: 'browser-test', fullName: 'Kiểm thử giao diện', role: ${allRoutes ? "'ADMIN'" : "'VERIFIED_STUDENT'"}, isVerifiedStudent: true, karmaPoints: 0, skills: [] }));
@@ -136,6 +140,59 @@ async function main() {
       }
       throw new Error(`Timed out: ${expression}`);
     };
+    if (m5Local) {
+      const firstSession = sessionId;
+      const ctx2 = await send('Target.createBrowserContext', {}, null);
+      const ctx3 = await send('Target.createBrowserContext', {}, null);
+      try {
+        const t2 = await send('Target.createTarget', { url: 'about:blank', browserContextId: ctx2.browserContextId }, null);
+        const s2 = (await send('Target.attachToTarget', { targetId: t2.targetId, flatten: true }, null)).sessionId;
+        const t3 = await send('Target.createTarget', { url: 'about:blank', browserContextId: ctx3.browserContextId }, null);
+        const s3 = (await send('Target.attachToTarget', { targetId: t3.targetId, flatten: true }, null)).sessionId;
+        for (const sess of [s2, s3]) {
+          for (const domain of ['Page', 'Runtime', 'Network']) await send(`${domain}.enable`, {}, sess);
+        }
+        await require('./m5-local.browser.cjs')({
+          send, evaluate, until, baseUrl, assert,
+          as: actor => { sessionId = actor === 'student1' ? firstSession : actor === 'student2' ? s2 : s3; },
+        });
+        assert.equal(exceptions.length, 0, 'Unexpected browser runtime exceptions in M5 local');
+        return;
+      } finally {
+        await send('Target.disposeBrowserContext', { browserContextId: ctx2.browserContextId }, null);
+        await send('Target.disposeBrowserContext', { browserContextId: ctx3.browserContextId }, null);
+      }
+    }
+    if (integrationLocal) {
+      const firstSession = sessionId;
+      const { browserContextId } = await send('Target.createBrowserContext', {}, null);
+      try {
+        const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId }, null);
+        const other = (await send('Target.attachToTarget', { targetId, flatten: true }, null)).sessionId;
+        for (const domain of ['Page', 'Runtime', 'Network']) await send(`${domain}.enable`, {}, other);
+        await require('./integration-local.browser.cjs')({
+          send, evaluate, until, baseUrl, assert,
+          as: actor => { sessionId = actor === 'owner' ? firstSession : other; },
+        });
+        assert.equal(exceptions.length, 0, 'Unexpected browser runtime exceptions in integrated local E2E');
+        return;
+      } finally { await send('Target.disposeBrowserContext', { browserContextId }, null); }
+    }
+    if (m2Local) {
+      const firstSession = sessionId;
+      const { browserContextId } = await send('Target.createBrowserContext', {}, null);
+      try {
+        const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId }, null);
+        const other = (await send('Target.attachToTarget', { targetId, flatten: true }, null)).sessionId;
+        for (const domain of ['Page', 'Runtime', 'Network']) await send(`${domain}.enable`, {}, other);
+        await require('./m2-local.browser.cjs')({
+          send, evaluate, until, baseUrl, assert,
+          as: actor => { sessionId = actor === 'a' ? firstSession : other; },
+        });
+        assert.equal(exceptions.length, 0, 'Unexpected browser runtime exceptions in M2 local');
+        return;
+      } finally { await send('Target.disposeBrowserContext', { browserContextId }, null); }
+    }
     if (m1Local) {
       await require('./m1-local.browser.cjs')({ send,evaluate,until,baseUrl,assert,inboxOnly:m1Inbox });
       assert.equal(exceptions.length, 0, 'Unexpected browser runtime exceptions in M1 local');
@@ -383,7 +440,7 @@ async function main() {
     await until(`document.querySelector('details[open]').textContent.includes('nonymous:')`);
     await evaluate(`document.querySelector('details').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await evaluate(`document.querySelector('button[aria-label="Đặt câu hỏi"]').click()`);
-    await until(`Array.from(document.querySelectorAll('h3')).some(h => h.textContent.includes('Xuất bản Bài viết'))`);
+    await until(`Array.from(document.querySelectorAll('h3')).some(h => h.textContent.includes('Đăng bài viết'))`);
     await evaluate(`Array.from(document.querySelectorAll('form button')).find(b => b.textContent.trim() === '✕').click()`);
     console.log('PASS mobile secondary navigation, Escape/focus restoration, anonymous mode, notification badge');
     console.log('PASS header action opens the existing feed composer');

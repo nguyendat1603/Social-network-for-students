@@ -76,6 +76,18 @@ Capacity tính cả trưởng nhóm; chỉ member vào workspace, assignee phả
 
 Ưu tiên soft removal, giữ lịch sử. Suspension phải có hiệu lực tại login/refresh/authenticated requests. Phân quyền ADMIN/MODERATOR theo contract; Karma không cấp quyền học tập hay đặc quyền nhóm.
 
+### M5-D10 — UX and shared integration
+
+- Preserve Campus Social UX v2.
+- Complete the existing administration area with reports/moderation, user administration, academic catalog, audit history, and automatic moderation settings.
+- Reuse the current shell, design system, components, and shared API client.
+- Provide appropriate loading, empty, error, validation, confirmation, pagination, and responsive states.
+- Keep student-facing reporting and Karma workflows consistent with the application.
+- Send appropriate sanction or moderation notifications through the existing notification provider if supported by its contract.
+- Notifications must not leak anonymous identities.
+- Notification delivery failures must not result in false delivery claims.
+- Do not build another notification provider or redesign the entire administration platform.
+
 ## Shared capabilities
 
 - Notifications (Dev 2); auth/privacy/status/API client (Dev 1).

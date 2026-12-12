@@ -21,7 +21,7 @@ export function errorMiddleware(
       'Dữ liệu đầu vào không hợp lệ.',
       'VALIDATION_ERROR',
       400,
-      err.errors.map((e) => ({
+      err.issues.map((e) => ({
         field: e.path.join('.'),
         message: e.message,
       }))

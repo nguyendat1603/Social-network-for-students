@@ -70,8 +70,8 @@ export const RealtimeNotificationBell: React.FC = () => {
               marginLeft: 6,
               padding: '1px 6px',
               borderRadius: 999,
-              background: '#ef4444',
-              color: 'var(--color-charcoal-ink)',
+              background: '#dc2626',
+              color: '#ffffff',
               fontSize: 11,
               fontWeight: 700,
             }}

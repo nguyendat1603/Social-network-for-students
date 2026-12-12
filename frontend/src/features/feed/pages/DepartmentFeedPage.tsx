@@ -1,7 +1,8 @@
-﻿import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MainLayout } from '../../../components/layout/MainLayout';
 import { useAuth } from '../../../hooks/useAuth';
-import { feedService } from '../../../services/feed.service';
+import { feedService, hasNextPage } from '../../../services/feed.service';
+import { isDemoMode } from '../../../demo/demo.store';
 import { identityService } from '../../../services/identity.service';
 import { CourseItem, FacultyItem } from '../../../types/identity.types';
 import { PostItem, VoteType } from '../../../types/feed.types';
@@ -19,36 +20,65 @@ export const DepartmentFeedPage: React.FC = () => {
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [showComposer, setShowComposer] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [sort, setSort] = useState<'new' | 'hot' | 'unanswered'>('new');
+  const [q, setQ] = useState('');
+  const [catalogError, setCatalogError] = useState(false);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const requestId = useRef(0);
+  const initializedFaculty = useRef(Boolean(user?.facultyId));
 
   useEffect(() => {
+    let active = true;
+    setCatalogError(false);
     identityService.getCatalog().then((res) => {
+      if (!active) return;
       setFaculties(res.faculties);
       setCourses(res.courses);
-      if (!selectedFacultyId && res.faculties.length > 0) {
+      if (!initializedFaculty.current && res.faculties.length > 0) {
+        initializedFaculty.current = true;
         setSelectedFacultyId(user?.facultyId || res.faculties[0].id);
       }
-    });
-  }, [user?.facultyId, selectedFacultyId]);
+    }).catch(() => { if (active) setCatalogError(true); });
+    return () => { active = false; };
+  }, [user?.facultyId, catalogAttempt]);
 
-  const loadFeed = useCallback(async () => {
-    setLoading(true);
+  const loadFeed = useCallback(async (nextPage = 1) => {
+    const request = ++requestId.current;
+    if (nextPage === 1) setLoading(true); else setLoadingMore(true);
+    setError('');
     try {
-      const data = await feedService.listPosts({
+      const result = await feedService.listPostsPage({
         scope: 'DEPARTMENT',
         facultyId: selectedFacultyId || undefined,
+        sort, q, page: nextPage, limit: 20,
       });
-      setPosts(data);
+      if (request !== requestId.current) return;
+      setPosts(previous => nextPage === 1 ? result.data : [...previous, ...result.data.filter(post => !previous.some(item => item.id === post.id))]);
+      setPage(nextPage);
+      setHasMore(hasNextPage(result.meta, nextPage, 20, result.data.length));
+    } catch (err) {
+      if (request === requestId.current) {
+        if (nextPage === 1) { setPosts([]); setHasMore(false); }
+        setError(err instanceof Error ? err.message : 'Không thể tải bài viết. Vui lòng thử lại.');
+      }
     } finally {
-      setLoading(false);
+      if (request === requestId.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [selectedFacultyId]);
+  }, [selectedFacultyId, sort, q, user?.userId, user?.isVerifiedStudent]);
 
   useEffect(() => {
     loadFeed();
+    return () => { requestId.current++; };
   }, [loadFeed]);
 
-  const handleVote = async (postId: string, voteType: VoteType) => {
+  const handleVote = async (postId: string, voteType: VoteType | null) => {
+    const request = requestId.current;
     const res = await feedService.votePost(postId, voteType);
+    if (request !== requestId.current) return;
     setPosts((prev) =>
       prev.map((p) =>
         p.id === postId
@@ -56,7 +86,8 @@ export const DepartmentFeedPage: React.FC = () => {
               ...p,
               upvote_count: res.upvote_count,
               downvote_count: res.downvote_count,
-              helpful_count: res.helpful_count,
+                helpful_count: res.helpful_count,
+                currentVote: res.currentVote,
             }
           : p
       )
@@ -91,16 +122,20 @@ export const DepartmentFeedPage: React.FC = () => {
               Không gian trao đổi học thuật chuyên sâu theo từng Trường, Khoa, Viện đào tạo.
             </p>
           </div>
-          <button
+          {user?.isVerifiedStudent && !isDemoMode() && <button
             type="button"
             onClick={() => setShowComposer(true)}
             className="substack-btn-primary"
           >
             + Viết bài trong Khoa/Viện
-          </button>
+          </button>}
         </div>
 
         <ContextualFeedTabs />
+        <label>Tìm bài viết<input type="search" maxLength={200} value={q} onChange={e => setQ(e.target.value)} /></label>
+        <label>Sắp xếp bài viết<select value={sort} onChange={e => setSort(e.target.value as typeof sort)}>
+          <option value="new">Mới nhất</option><option value="hot">Sôi nổi nhất</option><option value="unanswered">Chưa có lời giải</option>
+        </select></label>
 
         <div>
           <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
@@ -108,7 +143,7 @@ export const DepartmentFeedPage: React.FC = () => {
           </label>
           <select
             value={selectedFacultyId}
-            onChange={(e) => setSelectedFacultyId(e.target.value)}
+            onChange={(e) => { initializedFaculty.current = true; setSelectedFacultyId(e.target.value); }}
             style={{ marginTop: 4 }}
           >
             <option value="">-- Tất cả Khoa / Viện --</option>
@@ -120,9 +155,11 @@ export const DepartmentFeedPage: React.FC = () => {
           </select>
         </div>
 
+        {catalogError && <p role="alert">Không thể tải danh mục khoa. <button type="button" onClick={() => setCatalogAttempt(i => i + 1)}>Thử lại</button></p>}
+        {error && <p role="alert">{error} <button type="button" onClick={() => loadFeed()}>Thử lại</button></p>}
         {loading ? (
           <div>Đang tải bài viết theo Khoa/Viện...</div>
-        ) : posts.length === 0 ? (
+        ) : posts.length === 0 ? !error && (
           <div
             style={{
               padding: 32,
@@ -142,19 +179,19 @@ export const DepartmentFeedPage: React.FC = () => {
             ))}
           </div>
         )}
+        {!loading && hasMore && <button type="button" disabled={loadingMore} onClick={() => loadFeed(page + 1)}>{loadingMore ? 'Đang tải…' : 'Tải thêm bài viết'}</button>}
 
-        {showComposer && (
+        {showComposer && user?.isVerifiedStudent && !isDemoMode() && (
           <PostComposerModal
             defaultScope="DEPARTMENT"
+            defaultFacultyId={selectedFacultyId}
             faculties={faculties}
             courses={courses}
             onClose={() => setShowComposer(false)}
             onSubmit={async (payload) => {
-              await feedService.createPost({
-                ...payload,
-                facultyId: payload.facultyId || selectedFacultyId || null,
-              });
-              await loadFeed();
+              const request = requestId.current;
+              await feedService.createPost(payload);
+              if (request === requestId.current) await loadFeed();
             }}
           />
         )}

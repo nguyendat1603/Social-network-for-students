@@ -1,50 +1,21 @@
 import { Router } from 'express';
 import { authMiddleware, optionalAuth } from '../../common/middlewares/auth.middleware';
 import { verifiedStudentMiddleware } from '../../common/middlewares/verified-student.middleware';
-import { feedController } from './feed.controller';
+import { feedController as controller } from './feed.controller';
 
 const router = Router();
-
-// Public / Authenticated Contextual Feeds (CAMPUS, DEPARTMENT, COURSE)
-router.get('/', optionalAuth, (req, res, next) => feedController.listFeed(req, res, next));
-router.get('/posts/:postId', optionalAuth, (req, res, next) =>
-  feedController.getPostDetail(req, res, next)
-);
-
-// Protected Verified Student Actions
-router.post(
-  '/posts',
-  authMiddleware,
-  verifiedStudentMiddleware,
-  (req, res, next) => feedController.createPost(req, res, next)
-);
-
-router.post(
-  '/posts/:postId/vote',
-  authMiddleware,
-  verifiedStudentMiddleware,
-  (req, res, next) => feedController.votePost(req, res, next)
-);
-
-router.post(
-  '/posts/:postId/comments',
-  authMiddleware,
-  verifiedStudentMiddleware,
-  (req, res, next) => feedController.createComment(req, res, next)
-);
-
-router.post(
-  '/comments/:commentId/vote',
-  authMiddleware,
-  verifiedStudentMiddleware,
-  (req, res, next) => feedController.voteComment(req, res, next)
-);
-
-router.patch(
-  '/posts/:postId/comments/:commentId/accept',
-  authMiddleware,
-  verifiedStudentMiddleware,
-  (req, res, next) => feedController.acceptAnswer(req, res, next)
-);
-
+const verified = [authMiddleware, verifiedStudentMiddleware];
+router.get('/', optionalAuth, controller.listFeed);
+router.get('/posts/:postId', optionalAuth, controller.getPostDetail);
+router.post('/posts', ...verified, controller.createPost);
+router.patch('/posts/:postId', ...verified, controller.updatePost);
+router.delete('/posts/:postId', ...verified, controller.removePost);
+router.post('/posts/:postId/vote', ...verified, controller.votePost);
+router.post('/comments/:commentId/vote', ...verified, controller.voteComment);
+router.post('/posts/:postId/comments', ...verified, controller.createComment);
+router.patch('/posts/:postId/comments/:commentId/accept', ...verified, controller.acceptAnswer);
+router.delete('/posts/:postId/accepted-answer', ...verified, controller.clearAnswer);
+router.get('/follows', ...verified, controller.listFollows);
+router.put('/follows/:courseCode', ...verified, controller.followCourse);
+router.delete('/follows/:courseCode', ...verified, controller.unfollowCourse);
 export const feedRoutes = router;

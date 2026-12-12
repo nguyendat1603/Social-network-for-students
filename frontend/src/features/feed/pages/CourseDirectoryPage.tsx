@@ -4,9 +4,11 @@ import { MainLayout } from '../../../components/layout/MainLayout';
 import { identityService } from '../../../services/identity.service';
 import { CourseItem, FacultyItem } from '../../../types/identity.types';
 import { courseNavigation } from '../../../config/course-navigation';
+import { useCourseFollows } from '../useCourseFollows';
 import styles from './CourseDirectoryPage.module.css';
 
 export const CourseDirectoryPage: React.FC = () => {
+  const follows = useCourseFollows();
   const [courses, setCourses] = useState<CourseItem[]>([]);
   const [faculties, setFaculties] = useState<FacultyItem[]>([]);
   const [keyword, setKeyword] = useState('');
@@ -43,6 +45,16 @@ export const CourseDirectoryPage: React.FC = () => {
           {faculties.map(faculty => <option key={faculty.id} value={faculty.id}>{faculty.name}</option>)}
         </select></label>
       </div>
+      {follows.enabled && <section aria-label="Học phần đang theo dõi"><h2>Học phần đang theo dõi</h2>
+        {follows.error && <p role="alert">{follows.error} <button type="button" onClick={follows.retry}>Tải lại</button></p>}
+        {!follows.ready && !follows.error && <p role="status">Đang tải học phần theo dõi…</p>}
+        {follows.ready && !follows.items.length && <p>Bạn chưa theo dõi học phần nào.</p>}
+        {follows.items.map(course => <p key={course.id}>
+          <Link to={courseNavigation(course.code)[0].to}>{course.code} · {course.name}</Link>
+          {!course.available && ' (Đã lưu trữ · chỉ đọc lịch sử)'}
+          {' '}<button type="button" disabled={Boolean(follows.pending)} onClick={() => void follows.toggle(course)}>Bỏ theo dõi {course.code}</button>
+        </p>)}
+      </section>}
       {loading ? <p role="status">Đang tải học phần…</p> : error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>
         : <>
           <p className={styles.count} role="status">{matching.length} học phần</p>
@@ -52,7 +64,10 @@ export const CourseDirectoryPage: React.FC = () => {
             return <article key={course.id} className={styles.card}>
               <span className={styles.code}>{course.code}</span>
               <h2><Link to={links[0].to}>{course.name}</Link></h2>
-              <p>{faculties.find(faculty => faculty.id === course.faculty_id)?.name || 'Học phần'} · {course.credits} tín chỉ</p>
+               <p>{faculties.find(faculty => faculty.id === course.faculty_id)?.name || 'Học phần'} · {course.credits} tín chỉ</p>
+                {follows.enabled && <button type="button" disabled={!follows.ready || Boolean(follows.pending)}
+                  onClick={() => void follows.toggle(course)}>{follows.pending === course.code ? 'Đang cập nhật…' :
+                    follows.items.some(item => item.id === course.id) ? 'Bỏ theo dõi' : 'Theo dõi học phần'}</button>}
               <nav aria-label={`Nội dung ${course.name}`}>{links.map(link => <Link key={link.to} to={link.to}>{link.label}</Link>)}</nav>
             </article>;
           })}</div>

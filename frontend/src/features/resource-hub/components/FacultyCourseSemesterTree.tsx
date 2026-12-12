@@ -43,8 +43,24 @@ export const FacultyCourseSemesterTree: React.FC<
     ? activeFaculty.courses
     : tree.flatMap((f) => f.courses);
 
+  const activeCourse = availableCourses.find((c) => c.id === selectedCourseId);
+  const semesterSet = new Set<string>();
+  const semesterSources = activeCourse ? [activeCourse] : availableCourses;
+  for (const course of semesterSources) {
+    for (const sem of course.semesters || []) {
+      semesterSet.add(sem);
+    }
+  }
+  if (selectedSemester) {
+    semesterSet.add(selectedSemester);
+  }
+  const availableSemesters = Array.from(semesterSet).sort((a, b) =>
+    b.localeCompare(a)
+  );
+
   return (
-    <div className="campus-resource-filters"
+    <div
+      className="campus-resource-filters"
       style={{
         backgroundColor: 'var(--bg-card)',
         border: '1px solid var(--border-color)',
@@ -56,10 +72,14 @@ export const FacultyCourseSemesterTree: React.FC<
       }}
     >
       <div>
-        <label htmlFor="resource-filter-0" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+        <label
+          htmlFor="resource-filter-0"
+          style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+        >
           1. Khoa / Viện (Faculty)
         </label>
-        <select id="resource-filter-0"
+        <select
+          id="resource-filter-0"
           value={selectedFacultyId}
           onChange={(e) => {
             onSelectFaculty(e.target.value);
@@ -76,10 +96,14 @@ export const FacultyCourseSemesterTree: React.FC<
       </div>
 
       <div>
-        <label htmlFor="resource-filter-1" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+        <label
+          htmlFor="resource-filter-1"
+          style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+        >
           2. Mã môn học (Course)
         </label>
-        <select id="resource-filter-1"
+        <select
+          id="resource-filter-1"
           value={selectedCourseId}
           onChange={(e) => onSelectCourse(e.target.value)}
         >
@@ -93,27 +117,35 @@ export const FacultyCourseSemesterTree: React.FC<
       </div>
 
       <div>
-        <label htmlFor="resource-filter-2" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+        <label
+          htmlFor="resource-filter-2"
+          style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+        >
           3. Kỳ học / Năm (Semester)
         </label>
-        <select id="resource-filter-2"
+        <select
+          id="resource-filter-2"
           value={selectedSemester}
           onChange={(e) => onSelectSemester(e.target.value)}
         >
           <option value="">-- Tất cả Kỳ học --</option>
-          <option value="2025.2">2025.2</option>
-          <option value="2025.1">2025.1</option>
-          <option value="2024.2">2024.2</option>
-          <option value="2024.1">2024.1</option>
-          <option value="2023.2">2023.2</option>
+          {availableSemesters.map((sem) => (
+            <option key={sem} value={sem}>
+              {sem}
+            </option>
+          ))}
         </select>
       </div>
 
       <div>
-        <label htmlFor="resource-filter-3" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+        <label
+          htmlFor="resource-filter-3"
+          style={{ fontSize: 11, color: 'var(--text-secondary)' }}
+        >
           4. Loại tài liệu (Resource Type)
         </label>
-        <select id="resource-filter-3"
+        <select
+          id="resource-filter-3"
           value={selectedDocType}
           onChange={(e) =>
             onSelectDocType(e.target.value as DocumentType | '')

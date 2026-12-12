@@ -66,22 +66,24 @@ test('Legacy auto-moderation and removal never touch retired tables or points', 
   assert.equal(calls.length, 0);
 });
 
-test('Archiving legacy reports only updates reports and appends audit, preserving listing/chat/ledger', async () => {
-  const touched = [];
-  const fake = { from: table => {
-    touched.push(table);
-    const query = { update: () => query, eq: () => query, select: async () => ({ data: [{ id: 'legacy-report' }], error: null }), insert: async payload => {
-      assert.equal(payload.action_taken, 'ARCHIVE_LEGACY_REPORT');
-      return { error: null };
-    } };
-    return query;
-  } };
+test('Archiving legacy reports runs atomically via dedicated RPC without touching listing/chat/ledger', async () => {
+  const rpcs = [];
+  const fake = {
+    async rpc(name, params) {
+      rpcs.push([name, params]);
+      assert.equal(name, 'm5_archive_legacy_reports');
+      assert.equal(params.p_type, 'MARKETPLACE_ITEM');
+      assert.equal(params.p_target, 'old');
+      return { data: { resolvedCount: 1, actionTaken: 'ARCHIVED_LEGACY' }, error: null };
+    },
+    from: table => { throw new Error('Unexpected raw table write: ' + table); },
+  };
   const isolated = createTypeScriptLoader({
     [path.join(root, 'backend/src/database/index.ts')]: { supabase: fake },
   });
   const engine = isolated(path.join(root, 'backend/src/modules/moderation/services/report-engine.service.ts')).reportEngineService;
   assert.equal((await engine.resolveReportsForTarget('mod', 'MARKETPLACE_ITEM', 'old', { status: 'RESOLVED_DISMISSED' })).actionTaken, 'ARCHIVED_LEGACY');
-  assert.deepEqual(touched, ['content_reports', 'moderation_actions']);
+  assert.equal(rpcs.length, 1);
 });
 
 test('Retired implementation is removed, schema/history and academic DM entry remain', () => {

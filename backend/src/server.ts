@@ -5,6 +5,6 @@ const PORT = envConfig.port;
 
 app.listen(PORT, envConfig.host, () => {
   console.log(
-    `[MXH_HSSV Backend] Running on http://localhost:${PORT} (Supabase Online: ${envConfig.supabaseUrl})`
+    `[MXH_HSSV Backend] Listening on http://${envConfig.host}:${PORT} (mode: ${envConfig.nodeEnv})`
   );
 });

@@ -1,110 +1,44 @@
 import { supabase } from '../../../database';
-import { normalizeUserWithProfile } from '../../../common/utils/profile.util';
-import { DispatchNotificationPayload } from '../communication.types';
+import { campusRpc } from '../../../common/utils/campus-rpc.util';
+import { UUID_INPUT } from '../../../common/utils/request-input.util';
+import type { DispatchNotificationPayload } from '../communication.types';
+import { sanitizeInternalReferenceUrl } from '../communication.validation';
 
 export class RealtimeNotificationService {
-  /**
-   * Persists a notification in `public.notifications` so both REST polling and
-   * Supabase Realtime / Socket.IO listeners receive it reliably.
-   */
   async dispatchNotification(payload: DispatchNotificationPayload) {
-    if (payload.actorId && payload.actorId === payload.recipientId) {
-      return null;
-    }
-
-    const { data, error } = await supabase
-      .from('notifications')
-      .insert({
+    if (!UUID_INPUT.test(payload.recipientId) || (payload.actorId && !UUID_INPUT.test(payload.actorId))
+      || payload.actorId?.toLowerCase() === payload.recipientId.toLowerCase()) return null;
+    try {
+      const { data, error } = await supabase.from('notifications').insert({
         recipient_id: payload.recipientId,
-        actor_id: payload.actorId || null,
+        actor_id: payload.actorId ?? null,
         type: payload.type,
         title: payload.title,
         body: payload.body,
-        reference_url: payload.referenceUrl || null,
+        reference_url: sanitizeInternalReferenceUrl(payload.referenceUrl),
+        actor_is_public: payload.type === 'POST_REPLY' && Boolean(payload.actorId),
         is_read: false,
-      })
-      .select(
-        `
-        *,
-        actor:users!notifications_actor_id_fkey(
-          id,
-          academic_profile:academic_profiles(full_name, avatar_url, student_code)
-        )
-      `
-      )
-      .single();
-
-    if (error) {
-      console.error('Failed to dispatch notification:', error.message);
-      return null;
+      }).select('id,recipient_id,actor_id,type,title,body,reference_url,is_read,created_at').single();
+      if (!error && data) return data;
+    } catch {
+      // This provider is called after commit. Don't turn a persistence failure
+      // into a failed business action or a delivery claim.
     }
-
-    return {
-      ...data,
-      actor: normalizeUserWithProfile(data.actor),
-    };
+    console.error('[communication] Notification persistence failed.');
+    return null;
   }
 
-  async listNotifications(userId: string, limit = 30) {
-    const [{ data, error }, { count: totalUnreadCount }] = await Promise.all([
-      supabase
-        .from('notifications')
-        .select(
-          `
-          *,
-          actor:users!notifications_actor_id_fkey(
-            id,
-            academic_profile:academic_profiles(full_name, avatar_url, student_code)
-          )
-        `
-        )
-        .eq('recipient_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(limit),
-      supabase
-        .from('notifications')
-        .select('*', { count: 'exact', head: true })
-        .eq('recipient_id', userId)
-        .eq('is_read', false),
-    ]);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    const items = (data || []).map((n) => ({
-      ...n,
-      actor: normalizeUserWithProfile(n.actor),
-    }));
-
-    const fallbackUnread = items.filter((n) => !n.is_read).length;
-    const unreadCount =
-      typeof totalUnreadCount === 'number' ? totalUnreadCount : fallbackUnread;
-
-    return {
-      items,
-      unreadCount,
-    };
+  async listNotifications(userId: string, limit = 30, page = 1, unread = false) {
+    const result = await campusRpc<{ items: { reference_url: string | null }[]; unreadCount: number; total: number }>(
+      'campus_notifications', { p_actor: userId, p_limit: limit, p_page: page, p_unread: unread },
+    );
+    return { ...result, items: result.items.map(item => ({
+      ...item, reference_url: sanitizeInternalReferenceUrl(item.reference_url),
+    })), page, limit };
   }
 
-  async markAsRead(userId: string, notificationId?: string) {
-    let query = supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('recipient_id', userId);
-
-    if (notificationId) {
-      query = query.eq('id', notificationId);
-    } else {
-      query = query.eq('is_read', false);
-    }
-
-    const { error } = await query;
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    return { updated: true };
+  markAsRead(userId: string, notificationId?: string) {
+    return campusRpc<{ updated: boolean }>('campus_notifications_read', { p_actor: userId, p_id: notificationId ?? null });
   }
 }
 

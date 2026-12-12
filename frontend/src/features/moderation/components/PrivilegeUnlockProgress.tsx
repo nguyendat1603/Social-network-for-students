@@ -1,199 +1,96 @@
 ﻿import React from 'react';
 import { UserPrivilegesResponse } from '../../../types/moderation.types';
+import styles from '../ModerationAdmin.module.css';
 
 interface PrivilegeUnlockProgressProps {
   privileges: UserPrivilegesResponse;
 }
 
-const TIERS = [
+const RECOGNITION_RULES = [
   {
-    code: 'RESTRICTED',
-    name: 'Tài khoản Giới hạn',
-    minKarma: -999,
-    description: 'Karma âm (< 0). Chặn tạo bài đăng mới & tải tài liệu.',
-    color: 'var(--color-charcoal-ink)',
-    perks: ['Cần tích lũy lại Karma bằng các câu trả lời hữu ích'],
+    code: 'ANSWER_ACCEPTED',
+    delta: '+15 Karma',
+    title: 'Câu trả lời được chọn làm đáp án đúng',
+    detail: 'Ghi nhận một lần duy nhất cho mỗi câu trả lời gốc của bạn được chủ câu hỏi chấp nhận.',
   },
   {
-    code: 'VERIFIED_MEMBER',
-    name: 'Verified Student',
-    minKarma: 0,
-    description: 'Sinh viên đã xác thực email trường (.edu).',
-    color: 'var(--color-charcoal-ink)',
-    perks: [
-      'Đăng bài, bình luận, hỏi đáp học tập',
-      'Tham gia & tuyển nhóm đồ án',
-      'Tải tối đa 10 tài liệu/ngày',
-    ],
+    code: 'DOCUMENT_UPVOTED',
+    delta: '+5 Karma',
+    title: 'Tài liệu học tập nhận bình chọn tích cực',
+    detail: 'Ghi nhận một lần cho mỗi tài liệu hữu ích bạn chia sẻ và nhận đánh giá tích cực từ người khác.',
   },
   {
-    code: 'ACTIVE_CONTRIBUTOR',
-    name: 'Active Contributor',
-    minKarma: 50,
-    description: 'Đóng góp tích cực (từ 50 Karma trở lên).',
-    color: 'var(--color-charcoal-ink)',
-    perks: [
-      'Mở khóa tải tài liệu KHÔNG GIỚI HẠN',
-      'Huy hiệu Active Contributor trên hồ sơ',
-      'Ưu tiên duyệt đơn ứng tuyển nhóm đồ án',
-    ],
+    code: 'POST_OR_COMMENT_UPVOTED',
+    delta: '+2 Karma',
+    title: 'Bài viết hoặc bình luận hữu ích',
+    detail: 'Ghi nhận một lần cho mỗi bài viết hoặc bình luận khi nhận bình chọn Upvote / Hữu ích từ sinh viên khác.',
   },
   {
-    code: 'TRUSTED_SCHOLAR',
-    name: 'Trusted Scholar',
-    minKarma: 150,
-    description: 'Học giả uy tín hàng đầu (từ 150 Karma trở lên).',
-    color: 'var(--color-charcoal-ink)',
-    perks: [
-      'Đặc quyền tạo nhóm thảo luận chuyên đề riêng',
-      'Huy hiệu Trusted Scholar vinh danh trên diễn đàn',
-      'Quyền đề cử tài liệu xuất sắc lên trang chủ',
-    ],
+    code: 'CONTENT_REMOVED_VIOLATION',
+    delta: '-20 Karma',
+    title: 'Nội dung bị gỡ do xác nhận vi phạm',
+    detail: 'Chỉ áp dụng một lần khi kiểm duyệt viên xác nhận vi phạm và gỡ nội dung; tự động tạm ẩn không trừ điểm.',
   },
+];
+
+const BADGES = [
+  { code: 'VERIFIED_MEMBER', label: 'Verified Student', range: 'Từ 0 Karma trở lên' },
+  { code: 'ACTIVE_CONTRIBUTOR', label: 'Active Contributor', range: 'Từ 50 Karma trở lên' },
+  { code: 'TRUSTED_SCHOLAR', label: 'Trusted Scholar', range: 'Từ 150 Karma trở lên' },
 ];
 
 export const PrivilegeUnlockProgress: React.FC<PrivilegeUnlockProgressProps> = ({
   privileges,
 }) => {
   return (
-    <div
-      style={{
-        background: 'var(--bg-secondary)',
-        border: '1px solid var(--border-color)',
-        borderRadius: 9,
-        padding: 22,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 18,
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div className={styles.panel}>
+      <div className={styles.cardHeader}>
         <div>
-          <h3 style={{ margin: 0, fontSize: 17, color: 'var(--text-primary)' }}>
-            🏆 Tiến trình Mở khóa Đặc quyền Học thuật
+          <h3 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>
+            🎓 Quy tắc ghi nhận Academic Karma đơn giản hóa
           </h3>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-            Điểm Karma mở khóa các tính năng cao cấp: Tải tài liệu không giới hạn & Khởi tạo nhóm nghiên cứu riêng.
+          <p className={styles.subtitle}>
+            Academic Karma chỉ dùng để ghi nhận và vinh danh đóng góp học thuật. Điểm Karma <strong>không</strong> giới hạn lượt tải tài liệu, quyền đăng bài hay quyền tạo nhóm học tập.
           </p>
         </div>
-
-        {/* Daily Download Quota Pill */}
-        <div
-          style={{
-            padding: '8px 14px',
-            borderRadius: 9,
-            background: 'var(--color-fog-mist)',
-            border: '1px solid var(--color-fog-mist)',
-            textAlign: 'right',
-          }}
-        >
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Lượt tải tài liệu hôm nay:</div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-charcoal-ink)' }}>
-            {privileges.dailyDownloadLimit === null
-              ? 'Không giới hạn (Unlimited)'
-              : `${privileges.downloadsUsedToday} / ${privileges.dailyDownloadLimit} (Còn ${privileges.remainingDownloadsToday})`}
-          </div>
-        </div>
+        <span className={styles.badge}>Danh hiệu hiện tại: {privileges.badgeLabel}</span>
       </div>
 
-      {/* Tier Cards Grid */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 14,
-        }}
-      >
-        {TIERS.map((tier) => {
-          const isCurrent = privileges.tierCode === tier.code;
-          const isUnlocked =
-            tier.code === 'RESTRICTED'
-              ? privileges.karmaPoints < 0
-              : privileges.karmaPoints >= tier.minKarma;
+      <div className={styles.infoBox}>
+        Mọi sinh viên đã xác minh email HUST và có tài khoản ở trạng thái hoạt động đều có quyền tham gia học tập bình đẳng (không có hạn mức tải tài liệu theo Karma hay khóa tạo nhóm theo bậc điểm).
+      </div>
 
-          return (
-            <div
-              key={tier.code}
-              style={{
-                borderRadius: 9,
-                padding: 16,
-                background: isCurrent
-                  ? 'rgba(30, 41, 59, 0.95)'
-                  : 'var(--bg-elevated)',
-                border: isCurrent
-                  ? `2px solid ${tier.color}`
-                  : '1px solid var(--border-color)',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 12,
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 700,
-                      color: tier.color,
-                    }}
-                  >
-                    {tier.name}
-                  </span>
-                  {isCurrent && (
-                    <span
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        background: tier.color,
-                        color: '#0f172a',
-                      }}
-                    >
-                      BẬC HIỆN TẠI
-                    </span>
-                  )}
-                </div>
-
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                  {tier.minKarma < 0 ? 'Dưới 0 Karma' : `Từ ${tier.minKarma} Karma trở lên`}
-                </div>
-
-                <p
-                  style={{
-                    fontSize: 12,
-                    color: 'var(--text-secondary)',
-                    margin: '8px 0',
-                    lineHeight: 1.4,
-                  }}
-                >
-                  {tier.description}
-                </p>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
-                  {tier.perks.map((perk, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        fontSize: 12,
-                        color: isUnlocked ? '#e2e8f0' : 'var(--text-muted)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <span style={{ color: isUnlocked ? tier.color : 'var(--text-muted)' }}>
-                        {isUnlocked ? '✓' : '•'}
-                      </span>
-                      {perk}
-                    </div>
-                  ))}
-                </div>
-              </div>
+      <div className={styles.statsGrid}>
+        {RECOGNITION_RULES.map((rule) => (
+          <div key={rule.code} className={styles.card}>
+            <div className={styles.cardHeader}>
+              <strong style={{ fontSize: 13 }}>{rule.title}</strong>
+              <span
+                className={`${styles.badge} ${
+                  rule.delta.startsWith('-') ? styles.badgeDanger : styles.badgeSuccess
+                }`}
+              >
+                {rule.delta}
+              </span>
             </div>
-          );
-        })}
+            <p className={styles.subtitle} style={{ margin: 0 }}>
+              {rule.detail}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className={styles.badgeRow}>
+        {BADGES.map((badge) => (
+          <span
+            key={badge.code}
+            className={`${styles.badge} ${
+              privileges.tierCode === badge.code ? styles.badgeSuccess : ''
+            }`}
+          >
+            {badge.label} ({badge.range})
+          </span>
+        ))}
       </div>
     </div>
   );

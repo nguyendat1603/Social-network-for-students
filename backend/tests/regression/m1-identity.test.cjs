@@ -107,47 +107,43 @@ test('anonymous author has no real fields, named has no handle or MSSV, owner fl
 
 test('nested replies are sanitized and accepting an anonymous question omits the notification actor', async () => {
   const rows = [
-    { id: 'root', author_id: 'named', is_anonymous: false, parent_comment_id: null },
-    { id: 'reply', author_id: 'hidden', is_anonymous: true, parent_comment_id: 'root' },
+    { id: 'root', author_id: 'named', is_anonymous: false, status: 'PUBLISHED', parent_comment_id: null },
+    { id: 'reply', author_id: 'hidden', is_anonymous: true, status: 'PUBLISHED', parent_comment_id: 'root',
+      profile: { full_name: 'Do not disclose', anonymous_handle: 'private-pseudonym', avatar_url: 'https://example.invalid/real' } },
   ];
-  const profile = { user_id: 'hidden', full_name: 'Do not disclose', anonymous_handle: 'private-pseudonym',
-    avatar_url: 'https://example.invalid/real', anonymous_avatar: 'https://example.invalid/real' };
   const notifications = [];
-  const karma = [];
-  const db = { from(table) {
-    const state = { select: '', update: false };
-    const q = {
-      select: fields => { state.select = fields; return q; },
-      update: () => { state.update = true; return q; },
-      order: () => q, in: () => q, eq: () => q,
-      maybeSingle: async () => ({ data: table === 'posts'
-        ? { id: 'post', author_id: 'hidden', post_type: 'QUESTION', is_anonymous: true }
-        : { id: 'root', post_id: 'post', author_id: 'named' } }),
-      then: resolve => resolve({ data: state.update ? [] : table === 'comments' ? rows : [profile] }),
-    };
-    return q;
+  const db = { async rpc(name, args) {
+    if (name === 'm2_post_detail') return { data: { id: 'post', author_id: 'hidden',
+      post_type: 'QUESTION', is_anonymous: true, status: 'PUBLISHED', comments: rows } };
+    assert.equal(name, 'm2_accept_answer');
+    assert.deepEqual({ ...args }, { p_actor: 'hidden', p_post: 'post', p_comment: 'root' });
+    return { data: { postId: 'post', acceptedCommentId: 'root', karmaAwarded: 15, recipient: 'named', anonymousActor: true } };
   } };
   const isolated = createTypeScriptLoader({
     [path.join(root, 'database/index.ts')]: { supabase: db },
     [path.join(root, 'modules/communication/services/realtime-notification.service.ts')]: {
       realtimeNotificationService: { dispatchNotification: payload => notifications.push(payload) },
     },
-    [path.join(root, 'modules/moderation/services/academic-karma.service.ts')]: {
-      academicKarmaService: { recordKarmaTransaction: payload => karma.push(payload) },
-    },
   });
   const { nestedCommentService: comments } = isolated(path.join(root, 'modules/feed/services/nested-comment.service.ts'));
-  const [named] = await comments.getNestedCommentsForPost('post', { userId: 'hidden', isVerifiedStudent: true });
+  const { feedService } = isolated(path.join(root, 'modules/feed/feed.service.ts'));
+  const post = await feedService.getPostDetail('post', { userId: 'hidden', isVerifiedStudent: true });
+  assert.equal(post.permissions.canAcceptAnswer, true);
+  assert.equal('author_id' in post, false);
+  const [named] = post.comments;
   const [reply] = named.replies;
   assert.equal(named.author.id, 'named');
   assert.equal(reply.author.anonymous_handle, 'private-pseudonym');
   assert.equal(reply.author.anonymous_avatar, null);
-  assert.equal(reply.permissions.canEdit, true);
+  assert.equal(reply.permissions.canEdit, false);
+  assert.equal(named.canBeAccepted, true);
+  assert.equal(reply.canBeAccepted, false);
   assert.equal(JSON.stringify(reply).includes('Do not disclose'), false);
   assert.equal('author_id' in reply, false);
-  await comments.markAcceptedAnswer('post', 'root', 'hidden');
+  const result = await comments.markAcceptedAnswer('post', 'root', 'hidden');
   assert.equal(notifications.length, 1);
   assert.equal(notifications[0].actorId, null);
   assert.equal(notifications[0].recipientId, 'named');
-  assert.equal(karma.length, 1);
+  assert.equal(result.karmaAwarded, 15);
+  assert.equal('recipient' in result, false);
 });

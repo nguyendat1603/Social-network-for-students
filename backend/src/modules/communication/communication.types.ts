@@ -1,4 +1,4 @@
-export type ConversationType = 'DIRECT' | 'PROJECT_GROUP' | 'COURSE_GROUP';
+export type ConversationType = 'DIRECT' | 'PROJECT_GROUP' | 'COURSE_CHANNEL';
 export type MessageType = 'TEXT' | 'FILE' | 'SYSTEM';
 export type NotificationType =
   | 'POST_REPLY'
@@ -14,7 +14,7 @@ export interface StartDirectConversationDTO {
 }
 
 export interface SendMessageDTO {
-  messageType?: MessageType;
+  messageType?: 'TEXT' | 'FILE';
   content?: string;
   fileUrl?: string;
   fileName?: string;

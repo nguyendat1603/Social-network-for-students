@@ -55,6 +55,8 @@ Có thể tái sử dụng lane này để **kiểm thử phát triển** M1/M2/
 
 Mở các terminal sau **chỉ khi dịch vụ tương ứng chưa chạy**. Không dùng `npm run dev:backend` hoặc `npm run dev` chung để thử lane này (sẽ nạp env Supabase).
 
+**Trên nhánh có M2:** để giữ ca M1 đọc feed thật trong browser, dựng PostgreSQL theo [M2 setup](M2_COMMUNITY_SETUP.md#chạy-trên-windows) trước, rồi đặt `$env:M1_USE_M2_FIXTURE='1'` cho terminal chạy `m1-local.cjs` **và** terminal chạy browser M1. Chạy SMTP catcher M1 như bên dưới. Không chạy `m2-local.cjs` cùng lúc vì hai launcher dùng chung port 4000. Cluster M1 cũ chỉ phục vụ luồng Identity/OTP trên code mới, không có M2 read RPC.
+
 ```powershell
 # 1. Restart PostgreSQL fixture 59348 đã có trên máy nghiệm thu Windows.
 $fixture = Join-Path $env:LOCALAPPDATA 'Temp\opencode\campus-m1-pg-59348'

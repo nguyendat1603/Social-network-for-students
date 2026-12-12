@@ -1,13 +1,21 @@
-﻿import React from 'react';
+﻿import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../../hooks/useAuth';
+import { isDemoMode } from '../../../demo/demo.store';
+import { ReportViolationModal } from '../../moderation/components/ReportViolationModal';
 import { CourseReviewItem } from '../../../types/course-review.types';
 
 interface LecturerReviewListProps {
   reviews: CourseReviewItem[];
+  onReport?: () => void;
 }
 
 export const LecturerReviewList: React.FC<LecturerReviewListProps> = ({
   reviews,
+  onReport,
 }) => {
+  const { user } = useAuth();
+  const [reportId, setReportId] = useState<string>();
   if (reviews.length === 0) {
     return (
       <div
@@ -20,7 +28,7 @@ export const LecturerReviewList: React.FC<LecturerReviewListProps> = ({
           color: 'var(--text-muted)',
         }}
       >
-        Chưa có đánh giá ẩn danh nào cho học phần này. Hãy chia sẻ trải nghiệm của bạn cho khóa sau!
+        Chưa có đánh giá nào cho học phần này. Hãy chia sẻ trải nghiệm của bạn cho khóa sau!
       </div>
     );
   }
@@ -60,7 +68,9 @@ export const LecturerReviewList: React.FC<LecturerReviewListProps> = ({
                   fontWeight: 700,
                 }}
               >
-                🎭 @{rev.author?.anonymous_handle || 'SinhVienAnDanh'}
+                {rev.is_anonymous ? `🎭 @${rev.author?.anonymous_handle || 'SinhVienAnDanh'}`
+                  : rev.author?.id ? <Link to={`/profile/${encodeURIComponent(rev.author.id)}`}>{rev.author.full_name || 'Sinh viên'}</Link>
+                    : rev.author?.full_name || 'Sinh viên'}
               </span>
               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                 Kỳ học: <strong>{rev.semester}</strong>
@@ -124,6 +134,10 @@ export const LecturerReviewList: React.FC<LecturerReviewListProps> = ({
               💡 <strong>Lời khuyên cho khóa sau:</strong> {rev.tips_for_junior}
             </div>
           )}
+          {onReport && user?.isVerifiedStudent && !isDemoMode() &&
+            <button type="button" onClick={() => setReportId(rev.id)}>Báo cáo đánh giá</button>}
+          {reportId === rev.id && <ReportViolationModal isOpen targetType="COURSE_REVIEW" targetId={rev.id}
+            onClose={() => setReportId(undefined)} onSuccess={onReport} />}
         </div>
       ))}
     </div>

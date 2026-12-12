@@ -21,7 +21,7 @@ export const TeamRecruitmentCard: React.FC<TeamRecruitmentCardProps> = ({
   const gradeStyle = GRADE_COLORS[group.target_grade] || GRADE_COLORS.A;
 
   return (
-    <div
+    <article
       style={{
         background: 'var(--bg-secondary)',
         border: '1px solid var(--border-color)',
@@ -116,11 +116,9 @@ export const TeamRecruitmentCard: React.FC<TeamRecruitmentCardProps> = ({
                 key={slot.id}
                 style={{
                   padding: '8px 12px',
-                  borderRadius: 20,
+                  borderRadius: 14,
                   border: '1px solid var(--border-color)',
-                  background: isFull
-                    ? 'rgba(15, 23, 42, 0.45)'
-                    : 'rgba(30, 41, 59, 0.7)',
+                  background: isFull ? 'var(--color-fog-mist)' : 'var(--bg-card)',
                   minWidth: 180,
                 }}
               >
@@ -131,7 +129,7 @@ export const TeamRecruitmentCard: React.FC<TeamRecruitmentCardProps> = ({
                     alignItems: 'center',
                     fontSize: 13,
                     fontWeight: 700,
-                    color: isFull ? 'var(--text-muted)' : '#fff',
+                    color: isFull ? 'var(--text-muted)' : 'var(--color-charcoal-ink)',
                   }}
                 >
                   <span>{slot.role_name}</span>
@@ -253,6 +251,6 @@ export const TeamRecruitmentCard: React.FC<TeamRecruitmentCardProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </article>
   );
 };

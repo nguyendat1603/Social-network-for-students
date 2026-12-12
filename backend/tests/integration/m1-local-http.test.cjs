@@ -9,7 +9,9 @@ test('M1 running local API uses live roles/status and revokes a suspended sessio
   skip: process.env.M1_TEST_RUNNING_LOCAL !== '1',
 }, async () => {
   const base = 'http://localhost:4000/api/v1';
-  assert.equal((await fetch(`${base}/health`)).headers.get('X-Campus-Environment'),'m1-local-loopback');
+  const headers = (await fetch(`${base}/health`)).headers;
+  assert.ok(headers.get('X-Campus-Environment') === 'm1-local-loopback' ||
+    (process.env.CAMPUS_FULL_SYSTEM_FIXTURE === '1' && headers.get('X-Campus-Fixture') === 'full-system-loopback'));
   const email = `m1-auto-role-${randomBytes(6).toString('hex')}@sis.hust.edu.vn`;
   const password = randomBytes(20).toString('hex');
   const cli = (command,value) => execFileSync(process.execPath,

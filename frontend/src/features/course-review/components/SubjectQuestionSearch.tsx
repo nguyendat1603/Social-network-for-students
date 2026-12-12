@@ -6,9 +6,11 @@ interface SubjectQuestionSearchProps {
   selectedCourseCode: string;
   keyword: string;
   onlyAccepted: boolean;
+  onlyUnanswered?: boolean;
   onCourseChange: (code: string) => void;
   onKeywordChange: (kw: string) => void;
   onOnlyAcceptedChange: (val: boolean) => void;
+  onOnlyUnansweredChange?: (val: boolean) => void;
 }
 
 export const SubjectQuestionSearch: React.FC<SubjectQuestionSearchProps> = ({
@@ -16,9 +18,11 @@ export const SubjectQuestionSearch: React.FC<SubjectQuestionSearchProps> = ({
   selectedCourseCode,
   keyword,
   onlyAccepted,
+  onlyUnanswered = false,
   onCourseChange,
   onKeywordChange,
   onOnlyAcceptedChange,
+  onOnlyUnansweredChange,
 }) => {
   return (
     <div
@@ -28,7 +32,7 @@ export const SubjectQuestionSearch: React.FC<SubjectQuestionSearchProps> = ({
         borderRadius: 'var(--radius-lg)',
         padding: 18,
         display: 'grid',
-        gridTemplateColumns: '1fr 2fr auto',
+        gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%, 180px),1fr))',
         gap: 12,
         alignItems: 'center',
       }}
@@ -46,9 +50,10 @@ export const SubjectQuestionSearch: React.FC<SubjectQuestionSearchProps> = ({
       </select>
 
       <input aria-label="Từ khóa"
+        type="search" maxLength={200}
         value={keyword}
         onChange={(e) => onKeywordChange(e.target.value)}
-        placeholder="🔎 Full-text search câu hỏi cũ, thông báo lỗi (Segmentation fault, TCP socket, tích phân...)"
+        placeholder="Tìm từ khóa trong câu hỏi"
       />
 
       <label
@@ -59,7 +64,6 @@ export const SubjectQuestionSearch: React.FC<SubjectQuestionSearchProps> = ({
           fontSize: 13,
           color: 'var(--color-charcoal-ink)',
           cursor: 'pointer',
-          whiteSpace: 'nowrap',
         }}
       >
         <input
@@ -69,6 +73,10 @@ export const SubjectQuestionSearch: React.FC<SubjectQuestionSearchProps> = ({
           style={{ width: 15, height: 15 }}
         />
         Chỉ câu đã có Accepted Answer
+      </label>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+        <input type="checkbox" checked={onlyUnanswered} onChange={e => onOnlyUnansweredChange?.(e.target.checked)} />
+        Chưa có câu trả lời được chấp nhận
       </label>
     </div>
   );

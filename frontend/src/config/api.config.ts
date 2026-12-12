@@ -10,7 +10,4 @@ export function normalizeApiBase(configured: string | undefined, production: boo
 
 export const API_CONFIG = {
   baseUrl: normalizeApiBase(import.meta.env.VITE_API_BASE_URL, import.meta.env.PROD),
-  supabaseUrl: import.meta.env.VITE_SUPABASE_URL || '',
-  supabasePublishableKey:
-    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '',
 };

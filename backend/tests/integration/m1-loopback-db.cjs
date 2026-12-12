@@ -6,15 +6,24 @@ const marker = 'campus_m1_test:m1_test:127.0.0.1:M1 isolated synthetic fixtures 
 const literal = (value, type = 'text') => value == null ? `NULL::${type}`
   : `convert_from(decode('${Buffer.from(typeof value === 'object' ? JSON.stringify(value) : String(value), 'utf8').toString('hex')}','hex'),'UTF8')::${type}`;
 
-function localSql({ port, psql = 'psql', password }) {
+function localSql({ port, psql = 'psql', password, database = 'campus_m1_test', fixtureMarker,
+  safeErrors = false }) {
   assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535, 'Missing isolated PostgreSQL port');
+  assert.ok(
+    database === 'campus_m1_test' ||
+    (database === 'campus_m2_test' && fixtureMarker === 'M2 isolated synthetic fixtures only') ||
+    (database === 'campus_m5_test' && fixtureMarker === 'M5 isolated synthetic fixtures only')
+  );
+  const expected = fixtureMarker ? `${database}:m1_test:127.0.0.1:${fixtureMarker}` : marker;
   // Do not inherit PG connection overrides, TLS modes, services or forwarded host addresses.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PG/i.test(key)));
   Object.assign(env, { PGHOSTADDR: '127.0.0.1', PGSSLMODE: 'disable', PGCLIENTENCODING: 'UTF8', PGPASSWORD: password || '' });
-  const execute = statement => new Promise((resolve, reject) => {
+  const execute = (statement, options) => new Promise((resolve, reject) => {
     const child = spawn(psql, ['-X','-w','-qAt','-h','127.0.0.1','-p',String(port),'-U','m1_test',
-      '-d','campus_m1_test','-v','ON_ERROR_STOP=1'], { env, windowsHide: true, stdio: ['pipe','pipe','ignore'] });
+      '-d',database,'-v','ON_ERROR_STOP=1'], { env, windowsHide: true, stdio: ['pipe','pipe','pipe'] });
     let result = '';
+    let failure = '';
+    child.stderr.setEncoding('utf8').on('data', data => { failure = (failure + data).slice(0, 16384); });
     const timer = setTimeout(() => child.kill(), 12_000);
     child.on('error', () => { clearTimeout(timer); reject(new Error('Cannot start isolated psql')); });
     child.stdout.setEncoding('utf8').on('data', data => {
@@ -25,17 +34,24 @@ function localSql({ port, psql = 'psql', password }) {
     child.on('close', code => {
       clearTimeout(timer);
       if (code === 0) resolve(result.trim());
-      else reject(new Error(`Isolated PostgreSQL command failed (${code ?? 'timeout'})`));
+      else {
+        const pg = /ERROR:\s+([A-Z0-9]{5}):\s+([^\r\n]+)/.exec(failure);
+        const message = options?.diagnostics ? `\n${failure}` : pg ? ` (${pg[1]})` : '';
+        const error = new Error(`Isolated PostgreSQL command failed (${code ?? 'timeout'})${message}`);
+        error.pgCode = pg?.[1];
+        error.pgMessage = pg?.[1]?.startsWith('PT') ? pg[2].trim() : undefined;
+        reject(error);
+      }
     });
-    child.stdin.end(`SET statement_timeout='8s';\n${statement}\n`);
+    child.stdin.end(`${safeErrors ? '\\set VERBOSITY verbose\n' : ''}SET statement_timeout='${options?.diagnostics ? 60 : 8}s';\n${statement}\n`);
   });
   // Perform the marker check on each new connection, before the caller's SQL.
   const verify = `SELECT (current_database() || ':' || current_user || ':' || host(inet_server_addr()) ||
-    ':' || obj_description('public.identity_test_marker'::regclass)) = '${marker}' AS m1_verified \\gset
+    ':' || obj_description('public.identity_test_marker'::regclass)) = '${expected}' AS m1_verified \\gset
 \\if :m1_verified
 `;
   return async (statement, options) => {
-    const verified = await execute(`${verify}${options?.service ? 'SET ROLE service_role;' : ''}\n${statement}\n\\else\n\\echo M1_WRONG_DATABASE\n\\endif`);
+    const verified = await execute(`${verify}${options?.service ? 'SET ROLE service_role;' : ''}\n${statement}\n\\else\n\\echo M1_WRONG_DATABASE\n\\endif`, options);
     if (verified === 'M1_WRONG_DATABASE') throw new Error('Refusing a database without the expected isolated M1 marker');
     return verified;
   };
@@ -55,7 +71,7 @@ const rpcParameters = {
   m1_change_handle: { p_user:'uuid',p_handle:'text' },
 };
 
-function makeLocalAdapter(sql) {
+function makeLocalAdapter(sql, { extraRpc = {}, fromFixture } = {}) {
   const serviceSql = sqlText => sql(sqlText, { service: true });
   async function rows(query) {
     return JSON.parse(await serviceSql(`SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) FROM (${query}) t;`));
@@ -132,16 +148,45 @@ function makeLocalAdapter(sql) {
 
   return {
     async rpc(name, params) {
-      if (!Object.hasOwn(rpcParameters, name)) return unsupported();
-      const types = rpcParameters[name];
+      const enabled = { ...rpcParameters, ...extraRpc };
+      if (!Object.hasOwn(enabled, name)) return unsupported();
+      const types = enabled[name];
       if (Object.keys(params).length !== Object.keys(types).length ||
           !Object.keys(types).every(key => Object.hasOwn(params,key))) return unsupported();
       const args = Object.entries(types).map(([key,type]) => `${key}=>${literal(params[key],type)}`);
-      const out = await serviceSql(`SELECT coalesce(to_jsonb(public.${name}(${args.join(',')}))::text,'null');`);
-      return { data: JSON.parse(out), error: null };
+      try {
+        const out = await serviceSql(`SELECT coalesce(to_jsonb(public.${name}(${args.join(',')}))::text,'null');`);
+        return { data: JSON.parse(out), error: null };
+      } catch (error) {
+        if (!error.pgCode) throw error;
+        return { data: null, error: { code: error.pgCode, message: error.pgMessage || 'Fixture PostgreSQL error' } };
+      }
     },
     from(table) {
-      if (Object.hasOwn(selected,table)) return { select: () => ({ order: async () => ({ data:await rows(selected[table]),error:null }) }) };
+      const override = fromFixture?.(table, serviceSql);
+      if (override) return override;
+      if (Object.hasOwn(selected, table)) {
+        return {
+          select: (cols = '') => {
+            const includeArchived = typeof cols === 'string' && cols.includes('archived_at');
+            const makeQuery = (onlyActive) => {
+              const baseSql = table === 'faculties'
+                ? `SELECT id,code,name,description${includeArchived ? ',archived_at' : ''} FROM public.faculties${onlyActive ? ' WHERE archived_at IS NULL' : ''} ORDER BY code`
+                : `SELECT id,code,name,faculty_id,credits${includeArchived ? ',archived_at' : ''} FROM public.courses${onlyActive ? ' WHERE archived_at IS NULL' : ''} ORDER BY code`;
+              return {
+                is(key, val) {
+                  if (key !== 'archived_at' || val !== null) return unsupported();
+                  return makeQuery(true);
+                },
+                async order() {
+                  return { data: await rows(baseSql), error: null };
+                },
+              };
+            };
+            return makeQuery(false);
+          },
+        };
+      }
       if (table === 'posts') return readPosts();
       if (table === 'comments') return readComments();
       if (table === 'academic_profiles') return { select: () => ({ in: async (key, ids) => {

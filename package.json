@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Mạng xã hội học thuật sinh viên (MXH_HSSV) - Supabase Online PostgreSQL",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "node scripts/run.mjs",
     "dev:backend": "npm --prefix backend run dev",

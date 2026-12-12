@@ -19,12 +19,28 @@ export interface CreateStudyGroupDTO {
   slots: RecruitmentSlotInput[];
 }
 
+export interface UpdateStudyGroupDTO {
+  groupName?: string;
+  projectTopic?: string | null;
+  targetGrade?: TargetGradeGoal;
+  maxMembers?: number;
+  isRecruiting?: boolean;
+  slots?: RecruitmentSlotInput[];
+}
+
+export interface TransferGroupLeadDTO {
+  targetUserId: string;
+}
+
 export interface StudyGroupFilterQuery {
   courseId?: string | number;
+  courseCode?: string;
   targetGrade?: TargetGradeGoal;
   roleName?: string;
   onlyRecruiting?: boolean;
   search?: string;
+  page?: number;
+  limit?: number;
 }
 
 export interface ApplyToStudyGroupDTO {

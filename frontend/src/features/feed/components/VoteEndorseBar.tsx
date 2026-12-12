@@ -1,23 +1,42 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { VoteType } from '../../../types/feed.types';
+import { useAuth } from '../../../hooks/useAuth';
+import { isDemoMode } from '../../../demo/demo.store';
 
 interface VoteEndorseBarProps {
   upvoteCount: number;
   downvoteCount: number;
   helpfulCount: number;
+  currentVote?: VoteType | null;
   commentCount?: number;
-  onVote: (type: VoteType) => void;
+  onVote: (type: VoteType | null) => void | Promise<void>;
   onOpenComments?: () => void;
+  ownContent?: boolean;
 }
 
 export const VoteEndorseBar: React.FC<VoteEndorseBarProps> = ({
   upvoteCount,
   downvoteCount,
   helpfulCount,
+  currentVote = null,
   commentCount = 0,
   onVote,
   onOpenComments,
+  ownContent,
 }) => {
+  const { user } = useAuth();
+  const [pending, setPending] = useState(false);
+  const lock = useRef(false);
+  const [error, setError] = useState('');
+  const disabled = !user?.isVerifiedStudent || isDemoMode() || ownContent || pending;
+  const submit = async (type: VoteType) => {
+    if (lock.current || disabled) return;
+    lock.current = true;
+    setPending(true); setError('');
+    try { await onVote(currentVote === type ? null : type); }
+    catch (error) { setError(error instanceof Error ? error.message : 'Không thể bình chọn.'); }
+    finally { lock.current = false; setPending(false); }
+  };
   return (
     <div
       style={{
@@ -33,7 +52,7 @@ export const VoteEndorseBar: React.FC<VoteEndorseBarProps> = ({
       {/* Heart / Upvote action */}
       <button
         type="button"
-        onClick={() => onVote('UPVOTE')}
+        disabled={disabled} aria-pressed={currentVote === 'UPVOTE'} onClick={() => void submit('UPVOTE')}
         aria-label="Upvote bài viết"
         title="Hữu ích / Upvote bài viết"
         style={{
@@ -44,7 +63,7 @@ export const VoteEndorseBar: React.FC<VoteEndorseBarProps> = ({
           border: 'none',
           padding: '4px 6px',
           borderRadius: 9999,
-          color: 'var(--color-stone)',
+          color: currentVote === 'UPVOTE' ? 'var(--brand-primary)' : 'var(--color-stone)',
           fontSize: 13,
           fontWeight: 400,
         }}
@@ -102,7 +121,7 @@ export const VoteEndorseBar: React.FC<VoteEndorseBarProps> = ({
       {/* Helpful / Endorse action */}
       <button
         type="button"
-        onClick={() => onVote('HELPFUL')}
+        disabled={disabled} aria-pressed={currentVote === 'HELPFUL'} onClick={() => void submit('HELPFUL')}
         aria-label="Đề cử hữu ích"
         title="Đề cử nội dung học thuật chất lượng"
         style={{
@@ -113,7 +132,7 @@ export const VoteEndorseBar: React.FC<VoteEndorseBarProps> = ({
           border: 'none',
           padding: '4px 6px',
           borderRadius: 9999,
-          color: 'var(--color-stone)',
+          color: currentVote === 'HELPFUL' ? 'var(--brand-primary)' : 'var(--color-stone)',
           fontSize: 13,
           fontWeight: 400,
         }}
@@ -136,7 +155,7 @@ export const VoteEndorseBar: React.FC<VoteEndorseBarProps> = ({
       {/* Downvote */}
       <button
         type="button"
-        onClick={() => onVote('DOWNVOTE')}
+        disabled={disabled} aria-pressed={currentVote === 'DOWNVOTE'} onClick={() => void submit('DOWNVOTE')}
         aria-label="Downvote bài viết"
         title="Giảm điểm bài viết"
         style={{
@@ -154,6 +173,7 @@ export const VoteEndorseBar: React.FC<VoteEndorseBarProps> = ({
       >
         <span>↓ {downvoteCount}</span>
       </button>
+      {error && <span role="alert">{error}</span>}
     </div>
   );
 };

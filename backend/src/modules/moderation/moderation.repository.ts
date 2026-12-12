@@ -1,45 +1,26 @@
-import { supabase } from '../../database';
-import { AppError } from '../../common/errors/app.error';
+import { moderationRpc } from './moderation.rpc';
 
 export class ModerationRepository {
-  async getAutoModSettings() {
-    const { data, error } = await supabase
-      .from('auto_mod_settings')
-      .select('*')
-      .order('reason_code', { ascending: true });
-
-    if (error) {
-      throw new AppError(error.message, 500, 'DB_ERROR');
-    }
-
-    return data || [];
+  async getAutoModSettings(actorId: string) {
+    return moderationRpc<Array<Record<string, unknown>>>('m5_get_auto_mod_settings', {
+      p_actor: actorId,
+    });
   }
 
   async updateAutoModSetting(
+    actorId: string,
     reasonCode: string,
     thresholdCount: number,
-    isEnabled: boolean
+    isEnabled: boolean,
+    reason?: string
   ) {
-    const { data, error } = await supabase
-      .from('auto_mod_settings')
-      .update({
-        threshold_count: thresholdCount,
-        is_enabled: isEnabled,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('reason_code', reasonCode)
-      .select('*')
-      .single();
-
-    if (error || !data) {
-      throw new AppError(
-        error?.message || 'Không thể cập nhật cấu hình kiểm duyệt.',
-        500,
-        'UPDATE_ERROR'
-      );
-    }
-
-    return data;
+    return moderationRpc<Record<string, unknown>>('m5_update_auto_mod_setting', {
+      p_actor: actorId,
+      p_reason_code: reasonCode,
+      p_threshold: thresholdCount,
+      p_enabled: isEnabled,
+      p_reason: reason ?? null,
+    });
   }
 }
 
