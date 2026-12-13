@@ -52,3 +52,111 @@ export async function communityRpc<T>(name: `m2_${string}`, args: Record<string,
   }
   return data as T;
 }
+
+export interface PostReactionsSummary {
+  counts: Record<string, number>;
+  myReaction: string | null;
+}
+
+function isMissingReactionTable(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return error.code === '42P01' || error.code === 'PGRST205' || /post_reactions/i.test(error.message || '');
+}
+
+export async function getPostReactionsMap(
+  postIds: string[],
+  viewerUserId?: string | null
+): Promise<Map<string, PostReactionsSummary>> {
+  const map = new Map<string, PostReactionsSummary>();
+  if (postIds.length === 0 || typeof supabase?.from !== 'function') return map;
+
+  const { data, error } = await supabase
+    .from('post_reactions')
+    .select('post_id, user_id, emoji')
+    .in('post_id', postIds);
+
+  if (error) {
+    if (isMissingReactionTable(error)) return map;
+    return map;
+  }
+
+  for (const row of data || []) {
+    const entry = map.get(row.post_id) || { counts: {}, myReaction: null };
+    entry.counts[row.emoji] = (entry.counts[row.emoji] || 0) + 1;
+    if (viewerUserId && row.user_id === viewerUserId) {
+      entry.myReaction = row.emoji;
+    }
+    map.set(row.post_id, entry);
+  }
+
+  return map;
+}
+
+export async function togglePostReaction(
+  postId: string,
+  userId: string,
+  emoji: string
+): Promise<{ postId: string; myReaction: string | null; reactionCounts: Record<string, number> }> {
+  const { data: post, error: postError } = await supabase
+    .from('posts')
+    .select('id, status')
+    .eq('id', postId)
+    .maybeSingle();
+
+  if (postError) {
+    throw new AppError('Không thể kiểm tra bài viết.', 500, 'REACTION_POST_CHECK_ERROR');
+  }
+  if (!post || post.status !== 'PUBLISHED') {
+    throw new AppError('Không tìm thấy bài viết.', 404, 'POST_NOT_FOUND');
+  }
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('post_reactions')
+    .select('id, emoji')
+    .eq('post_id', postId)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (fetchError) {
+    if (isMissingReactionTable(fetchError)) {
+      throw new AppError(
+        'Bảng post_reactions chưa được khởi tạo trên database. Vui lòng chạy migration 202612131900_add_post_reactions.sql.',
+        503,
+        'REACTIONS_NOT_MIGRATED'
+      );
+    }
+    throw new AppError('Không thể cập nhật cảm xúc bài viết.', 500, 'REACTION_FETCH_ERROR');
+  }
+
+  let nextReaction: string | null = emoji;
+  if (existing) {
+    if (existing.emoji === emoji) {
+      const { error: delError } = await supabase
+        .from('post_reactions')
+        .delete()
+        .eq('id', existing.id);
+      if (delError) throw new AppError('Không thể gỡ cảm xúc bài viết.', 500, 'REACTION_DELETE_ERROR');
+      nextReaction = null;
+    } else {
+      const { error: updError } = await supabase
+        .from('post_reactions')
+        .update({ emoji, updated_at: new Date().toISOString() })
+        .eq('id', existing.id);
+      if (updError) throw new AppError('Không thể đổi cảm xúc bài viết.', 500, 'REACTION_UPDATE_ERROR');
+    }
+  } else {
+    const { error: insError } = await supabase
+      .from('post_reactions')
+      .insert({ post_id: postId, user_id: userId, emoji });
+    if (insError) throw new AppError('Không thể thả cảm xúc bài viết.', 500, 'REACTION_INSERT_ERROR');
+  }
+
+  const summaryMap = await getPostReactionsMap([postId], userId);
+  const summary = summaryMap.get(postId);
+
+  return {
+    postId,
+    myReaction: nextReaction,
+    reactionCounts: summary?.counts ?? {},
+  };
+}

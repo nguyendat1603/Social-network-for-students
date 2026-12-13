@@ -41,6 +41,10 @@ export const voteSchema = z.object({
   set: z.boolean().default(false),
 }).strict();
 
+export const postReactionSchema = z.object({
+  emoji: z.enum(['👍', '❤️', '😂', '😮', '🔥', '👏']),
+}).strict();
+
 const positiveInteger = (max: number) => z.string().regex(/^[1-9]\d*$/)
   .transform(Number).pipe(z.number().int().max(max));
 const searchBoolean = z.enum(['true', 'false']).transform(value => value === 'true');

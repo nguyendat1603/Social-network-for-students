@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { sendSuccess } from '../../common/utils/response.util';
 import { feedService } from './feed.service';
 import { nestedCommentService } from './services/nested-comment.service';
-import { courseCodeSchema, createCommentSchema, createPostSchema, feedFilterSchema, updatePostSchema,
+import { courseCodeSchema, createCommentSchema, createPostSchema, feedFilterSchema, postReactionSchema, updatePostSchema,
   uuidSchema, voteSchema } from './feed.validation';
 
 const handle = (run: (req: Request, res: Response) => Promise<unknown>) =>
@@ -30,6 +30,10 @@ export const feedController = {
   removePost: handle(async (req, res) => sendSuccess(res, await feedService.removePost(req.user!, postId(req)))),
   votePost: vote('POST'),
   voteComment: vote('COMMENT'),
+  togglePostReaction: handle(async (req, res) => {
+    const { emoji } = postReactionSchema.parse(req.body);
+    return sendSuccess(res, await feedService.toggleReaction(req.user!.userId, postId(req), emoji));
+  }),
   createComment: handle(async (req, res) => sendSuccess(res,
     await nestedCommentService.createComment(postId(req), req.user!, createCommentSchema.parse(req.body)), null, 201)),
   acceptAnswer: handle(async (req, res) => sendSuccess(res,

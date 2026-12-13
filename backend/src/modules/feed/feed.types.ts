@@ -2,6 +2,8 @@ export type FeedScope = 'CAMPUS' | 'DEPARTMENT' | 'COURSE';
 export type PostType = 'DISCUSSION' | 'QUESTION' | 'ANNOUNCEMENT';
 export type VoteTargetType = 'POST' | 'COMMENT';
 export type VoteType = 'UPVOTE' | 'DOWNVOTE' | 'HELPFUL';
+export const POST_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🔥', '👏'] as const;
+export type PostReactionEmoji = (typeof POST_REACTION_EMOJIS)[number];
 
 export interface PostAttachmentInput {
   fileUrl: string;

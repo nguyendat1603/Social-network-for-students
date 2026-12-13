@@ -143,6 +143,7 @@ Compare your inventory from Section 2.3 against the exact 6-migration sequence b
 | 4 | `database/migrations/202612112300_dev1_m5_administration.sql` | Baseline `01..08` + #1 + #3 | Unchanged finalized M5 migration. Adds sanction columns, catalog archive columns, immutable `m5_admin_audit_logs` (backfilled from `moderation_actions`), and `m5_*` RPCs. |
 | 5 | `database/migrations/202612120900_integration_full_system.sql` | #1 + #2 + #3 + #4 + baseline `uq_group_applicant` | Contains an explicit safety amendment (post-`58bafca`) enforcing prerequisites and blocking orphaned `PROJECT_GROUP` / invalid `DIRECT` rows before reconciliation. Adds `notifications.reference_url` (`IF NOT EXISTS`), `actor_is_public`, `retired_at`, `superseded_at`, and `campus_*` RPCs. **Skip ONLY if `campus_workspace` / `campus_current_application` are already present.** |
 | 6 | `database/migrations/202612121200_release_hardening.sql` | #1 + #2 + #3 + #4 + #5 | Additive hardening migration. Safe after either amended #5 OR pre-amendment `58bafca` #5. Closes legacy per-column grants on all 7 identity tables + full 41-table/RPC privilege sweep, adds `conversations` CHECK constraints, enforces staff self-moderation governance in `m2_moderate`, locks retired Marketplace/Housing tables read-only for `service_role`, and clamps RPC pagination. |
+| 7 | `database/migrations/202612131900_add_post_reactions.sql` | #6 | Additive migration creating `public.post_reactions` (emoji reactions for posts) with RLS enabled, `PUBLIC`/`anon`/`authenticated` revoked, and `service_role` access only. Safe/idempotent; feed falls back gracefully if not yet applied. |
 
 > **Special cases:**
 > - **Unapplied `mxh-hssv` (expected based on 11/12/2026 read-only preflight showing 0 of these 6 applied):** Apply **1 → 2 → 3 → 4 → 5 → 6** in exact order.
@@ -159,6 +160,7 @@ psql -X -v ON_ERROR_STOP=1 -f database/migrations/202612111000_dev1_m2_community
 psql -X -v ON_ERROR_STOP=1 -f database/migrations/202612112300_dev1_m5_administration.sql
 psql -X -v ON_ERROR_STOP=1 -f database/migrations/202612120900_integration_full_system.sql
 psql -X -v ON_ERROR_STOP=1 -f database/migrations/202612121200_release_hardening.sql
+psql -X -v ON_ERROR_STOP=1 -f database/migrations/202612131900_add_post_reactions.sql
 ```
 
 If `supabase_migrations.schema_migrations` exists in `mxh-hssv`, record each newly applied version explicitly after it commits so the ledger stays synchronized with actual schema objects:

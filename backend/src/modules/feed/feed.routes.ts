@@ -11,6 +11,7 @@ router.post('/posts', ...verified, controller.createPost);
 router.patch('/posts/:postId', ...verified, controller.updatePost);
 router.delete('/posts/:postId', ...verified, controller.removePost);
 router.post('/posts/:postId/vote', ...verified, controller.votePost);
+router.post('/posts/:postId/reactions', ...verified, controller.togglePostReaction);
 router.post('/comments/:commentId/vote', ...verified, controller.voteComment);
 router.post('/posts/:postId/comments', ...verified, controller.createComment);
 router.patch('/posts/:postId/comments/:commentId/accept', ...verified, controller.acceptAnswer);
