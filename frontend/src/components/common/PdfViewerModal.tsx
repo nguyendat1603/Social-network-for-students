@@ -1,5 +1,38 @@
 ﻿import React from 'react';
 
+export function toEmbedPreviewUrl(rawUrl: string): string {
+  if (!rawUrl || rawUrl.startsWith('data:application/pdf;base64,')) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+
+    if (host === 'drive.google.com') {
+      const fileMatch = parsed.pathname.match(/^\/file\/d\/([^/]+)/);
+      if (fileMatch) {
+        return `https://drive.google.com/file/d/${fileMatch[1]}/preview`;
+      }
+      const folderMatch = parsed.pathname.match(/^\/drive\/(?:u\/\d+\/)?folders\/([^/?#]+)/);
+      if (folderMatch) {
+        return `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(folderMatch[1])}#list`;
+      }
+      const idParam = parsed.searchParams.get('id');
+      if (idParam && (parsed.pathname === '/open' || parsed.pathname === '/uc')) {
+        return `https://drive.google.com/file/d/${encodeURIComponent(idParam)}/preview`;
+      }
+    }
+
+    if (host === 'docs.google.com') {
+      const docsMatch = parsed.pathname.match(/^\/(document|spreadsheets|presentation)\/d\/([^/]+)/);
+      if (docsMatch) {
+        return `https://docs.google.com/${docsMatch[1]}/d/${docsMatch[2]}/preview`;
+      }
+    }
+  } catch {
+    return rawUrl;
+  }
+  return rawUrl;
+}
+
 interface PdfViewerModalProps {
   title: string;
   fileUrl: string;
@@ -11,6 +44,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   fileUrl,
   onClose,
 }) => {
+  const embedUrl = toEmbedPreviewUrl(fileUrl);
   return (
     <div
       style={{
@@ -56,7 +90,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                 padding: '5px 12px',
                 borderRadius: 20,
                 background: 'var(--brand-primary)',
-                color: 'var(--color-charcoal-ink)',
+                color: '#ffffff',
                 fontSize: 12,
                 fontWeight: 600,
               }}
@@ -80,7 +114,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           </div>
         </div>
         <iframe
-          src={fileUrl}
+          src={embedUrl}
           title={title}
           style={{ width: '100%', flex: 1, border: 'none', background: '#fff' }}
         />

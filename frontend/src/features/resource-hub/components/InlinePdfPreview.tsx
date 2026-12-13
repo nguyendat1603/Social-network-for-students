@@ -1,4 +1,5 @@
 ﻿import React, { useState } from 'react';
+import { toEmbedPreviewUrl } from '../../../components/common/PdfViewerModal';
 
 interface InlinePdfPreviewProps {
   fileUrl: string;
@@ -22,6 +23,7 @@ export const InlinePdfPreview: React.FC<InlinePdfPreviewProps> = ({
 }) => {
   const [embedBlocked, setEmbedBlocked] = useState(false);
   const safeUrl = isPreviewableUrl(fileUrl);
+  const embedUrl = safeUrl ? toEmbedPreviewUrl(fileUrl) : '';
 
   return (
     <div
@@ -139,7 +141,7 @@ export const InlinePdfPreview: React.FC<InlinePdfPreviewProps> = ({
         </div>
       ) : (
         <iframe
-          src={fileUrl}
+          src={embedUrl}
           title={title}
           onError={() => setEmbedBlocked(true)}
           style={{
