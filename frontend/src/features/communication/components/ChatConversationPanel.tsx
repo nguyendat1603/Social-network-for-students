@@ -4,6 +4,7 @@ import {
   ChatMessageItem,
   ConversationItem,
 } from '../../../types/communication.types';
+import { EmojiPickerButton } from '../../../components/common/EmojiPickerButton';
 import { ChatFileAttachment } from './ChatFileAttachment';
 
 interface ChatConversationPanelProps {
@@ -307,7 +308,12 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
             });
           }}
         />
-        <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 8 }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <EmojiPickerButton
+            label="Chèn emoji vào tin nhắn"
+            disabled={sending}
+            onSelect={(emoji) => setText((prev) => `${prev}${emoji}`)}
+          />
           <input
             aria-label="Nội dung tin nhắn"
             placeholder="Nhập tin nhắn trao đổi bài tập / đồ án..."
