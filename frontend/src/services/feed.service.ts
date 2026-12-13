@@ -3,6 +3,7 @@ import {
   CommentItem,
   FeedScope,
   PostItem,
+  PostReactionEmoji,
   PostType,
   VoteType,
   FollowedCourse,
@@ -69,6 +70,17 @@ export const feedService = {
     }>(`/feed/posts/${postId}/vote`, {
       method: 'POST',
       body: JSON.stringify({ voteType, set: true }),
+    });
+  },
+
+  togglePostReaction(postId: string, emoji: PostReactionEmoji) {
+    return apiRequest<{
+      postId: string;
+      myReaction: string | null;
+      reactionCounts: Record<string, number>;
+    }>(`/feed/posts/${postId}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
     });
   },
 

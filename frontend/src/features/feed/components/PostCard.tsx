@@ -4,6 +4,7 @@ import { PostItem, VoteType } from '../../../types/feed.types';
 import { CourseTagPill } from '../../../components/common/CourseTagPill';
 import { LatexMathRenderer } from '../../../components/common/LatexMathRenderer';
 import { AcceptedAnswerBadge } from './AcceptedAnswerBadge';
+import { PostReactionBar } from './PostReactionBar';
 import { VoteEndorseBar } from './VoteEndorseBar';
 import styles from './PostCard.module.css';
 import { useAuth } from '../../../hooks/useAuth';
@@ -97,6 +98,11 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
         />
         <button type="button" onClick={handleShare}>Chia sẻ</button>
       </footer>
+      <PostReactionBar
+        postId={post.id}
+        initialCounts={post.reaction_counts}
+        initialMyReaction={post.my_reaction}
+      />
       {shareStatus && <p className={styles.shareStatus} role="status">{shareStatus}</p>}
     </article>
   );
@@ -361,6 +367,12 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onVote, compact = fals
           </Link>
         </div>
       </div>
+
+      <PostReactionBar
+        postId={post.id}
+        initialCounts={post.reaction_counts}
+        initialMyReaction={post.my_reaction}
+      />
     </article>
   );
 };

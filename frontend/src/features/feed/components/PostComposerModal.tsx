@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useDialog } from '../../../hooks/useDialog';
 import { useAnonymousMode } from '../../../hooks/useAnonymousMode';
 import { useAuth } from '../../../hooks/useAuth';
+import { EmojiPickerButton } from '../../../components/common/EmojiPickerButton';
 import { RichTextEditor } from '../../../components/common/RichTextEditor';
 import { AttachmentInput, EditablePost } from '../../../services/feed.service';
 import { FeedScope, PostItem, PostType } from '../../../types/feed.types';
@@ -104,6 +105,14 @@ export function PostComposerModal(props: Props) {
           placeholder="VD: Cách tính tích phân đường loại 2 trong #MI1131" />
       </label>
       <RichTextEditor value={body} onChange={setBody} />
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <EmojiPickerButton
+          label="Chèn emoji vào bài viết"
+          align="right"
+          disabled={submitting}
+          onSelect={(emoji) => setBody((prev) => `${prev}${emoji}`)}
+        />
+      </div>
       <label>Gắn thẻ học phần (cũng nhận #MãMôn hợp lệ trong bài)
         <select aria-label="Thêm thẻ học phần" value="" disabled={tags.length >= 30}
           onChange={e => { if (e.target.value) setTags([...tags, e.target.value]); }}>

@@ -1,6 +1,8 @@
 export type FeedScope = 'CAMPUS' | 'DEPARTMENT' | 'COURSE';
 export type PostType = 'DISCUSSION' | 'QUESTION' | 'ANNOUNCEMENT';
 export type VoteType = 'UPVOTE' | 'DOWNVOTE' | 'HELPFUL';
+export const POST_REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '🔥', '👏'] as const;
+export type PostReactionEmoji = (typeof POST_REACTION_EMOJIS)[number];
 
 export interface PostAuthorInfo {
   id?: string;
@@ -73,6 +75,8 @@ export interface PostItem {
   author?: PostAuthorInfo;
   permissions?: ContentPermissions;
   currentVote?: VoteType | null;
+  reaction_counts?: Record<string, number>;
+  my_reaction?: string | null;
   faculty?: { id: string; code: string; name: string } | null;
   course?: { id: string; code: string; name: string } | null;
   attachments?: PostAttachmentItem[];

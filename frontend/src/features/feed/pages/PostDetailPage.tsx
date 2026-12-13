@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MainLayout } from '../../../components/layout/MainLayout';
+import { EmojiPickerButton } from '../../../components/common/EmojiPickerButton';
 import { RichTextEditor } from '../../../components/common/RichTextEditor';
 import { APP_ROUTES } from '../../../config/routes.config';
 import { useAnonymousMode } from '../../../hooks/useAnonymousMode';
@@ -144,7 +145,15 @@ function PostDetail({ postId, canContribute, context }: { postId: string; canCon
           <RichTextEditor rows={4} value={commentBody} onChange={setCommentBody}
             placeholder="Nhập câu trả lời chi tiết (hỗ trợ LaTeX $$...$$ và Code ```)..."/>
           {commentError && <p role="alert">{commentError}</p>}
-          <label><input type="checkbox" checked={commentAnon} onChange={e => setCommentAnon(e.target.checked)} /> Trả lời ẩn danh</label>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <label><input type="checkbox" checked={commentAnon} onChange={e => setCommentAnon(e.target.checked)} /> Trả lời ẩn danh</label>
+            <EmojiPickerButton
+              label="Chèn emoji vào bình luận"
+              align="right"
+              disabled={commentPending}
+              onSelect={(emoji) => setCommentBody((prev) => `${prev}${emoji}`)}
+            />
+          </div>
           <button type="submit" className="substack-btn-primary" disabled={commentPending || !commentBody.trim()}>
             {commentPending ? 'Đang gửi…' : 'Gửi Bình luận'}
           </button>
