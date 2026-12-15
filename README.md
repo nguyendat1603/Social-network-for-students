@@ -1,6 +1,6 @@
 # Campus Social
 
-Mạng xã hội học thuật **lấy học phần làm trung tâm**, dành cho sinh viên HUST, quy mô đồ án 5 sinh viên với **2 developer full-stack đang triển khai**.
+Mạng xã hội học thuật **lấy học phần làm trung tâm**, dành cho sinh viên HUST, quy mô đồ án 5 sinh viên.
 
 **Đang phát triển, chưa production-ready.** UI/API hiện diện không đồng nghĩa OTP email, authorization, storage hay nghiệp vụ đã được nghiệm thu. Xem [hiện trạng và lỗi đã biết](docs/IMPLEMENTATION_STATUS.md).
 
