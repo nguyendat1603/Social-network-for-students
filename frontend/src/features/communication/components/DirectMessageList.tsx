@@ -25,7 +25,7 @@ export const DirectMessageList: React.FC<DirectMessageListProps> = ({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
       {directConvs.map((conv) => {
         const peer =
           conv.participants.find((p) => p.user_id !== currentUserId)?.user ||
@@ -38,10 +38,16 @@ export const DirectMessageList: React.FC<DirectMessageListProps> = ({
             type="button"
             onClick={() => onSelect(conv.id)}
             style={{
+              display: 'block',
+              width: '100%',
+              minWidth: 0,
+              maxWidth: '100%',
+              boxSizing: 'border-box',
+              overflow: 'hidden',
               textAlign: 'left',
               padding: '10px 12px',
               borderRadius: 9,
-              border: '1px solid var(--border-color)',
+              border: isActive ? '1px solid var(--brand-primary)' : '1px solid var(--border-color)',
               background: isActive
                 ? 'var(--color-fog-mist)'
                 : 'var(--bg-elevated)',
@@ -49,7 +55,15 @@ export const DirectMessageList: React.FC<DirectMessageListProps> = ({
               cursor: 'pointer',
             }}
           >
-            <div style={{ fontWeight: 700, fontSize: 13 }}>
+            <div
+              style={{
+                fontWeight: 700,
+                fontSize: 13,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
               👤 {peer?.full_name || 'Sinh viên'}
             </div>
             {conv.latest_message && (

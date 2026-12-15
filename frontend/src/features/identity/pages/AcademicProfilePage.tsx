@@ -106,21 +106,109 @@ export const AcademicProfilePage: React.FC = () => {
 
         {isOwner && !profile.isVerifiedStudent &&
           <p>Bạn chưa xác minh email HUST. <Link to="/verify-otp" state={{ email: profile.email }}>Tiếp tục xác minh</Link>.</p>}
-        {!isOwner && <section aria-label="Thông tin học thuật" style={{ overflowWrap: 'anywhere' }}>
-          <h2>Thông tin học thuật</h2>
-          <p>Thông tin học tập do người dùng tự khai.</p>
-          <dl>
-            <dt>Chuyên ngành</dt><dd>{profile.major || 'Chưa cập nhật'}</dd>
-            <dt>Khóa</dt><dd>{profile.cohort || 'Chưa cập nhật'}</dd>
-            <dt>Giới thiệu</dt><dd>{profile.bio || 'Chưa cập nhật'}</dd>
-            <dt>Mục tiêu nghề nghiệp</dt><dd>{profile.careerGoal || 'Chưa cập nhật'}</dd>
-          </dl>
-          <h3>Kỹ năng</h3>
-          {profile.skills.length ? <ul>{profile.skills.map(skill =>
-            <li key={skill.id ?? `${skill.category}:${skill.skillName}`}>{skill.skillName} — {skill.proficiencyLevel}</li>
-          )}</ul> : <p>Chưa có kỹ năng.</p>}
-          {user?.isVerifiedStudent && profile.isVerifiedStudent && <StartDirectMessageButton targetUserId={profile.userId} />}
-        </section>}
+        {!isOwner && (
+          <section
+            aria-label="Thông tin học thuật"
+            style={{
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 'var(--radius-lg)',
+              padding: 24,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 20,
+              overflowWrap: 'anywhere',
+            }}
+          >
+            <div style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Thông tin học thuật
+              </h2>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                Thông tin học tập do người dùng tự khai.
+              </p>
+            </div>
+
+            <dl
+              style={{
+                margin: 0,
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gap: 16,
+              }}
+            >
+              <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                <dt style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Chuyên ngành
+                </dt>
+                <dd style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  {profile.major || 'Chưa cập nhật'}
+                </dd>
+              </div>
+              <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                <dt style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Khóa
+                </dt>
+                <dd style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  {profile.cohort || 'Chưa cập nhật'}
+                </dd>
+              </div>
+              <div style={{ gridColumn: '1 / -1', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                <dt style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Giới thiệu
+                </dt>
+                <dd style={{ margin: 0, fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.55 }}>
+                  {profile.bio || 'Chưa cập nhật'}
+                </dd>
+              </div>
+              <div style={{ gridColumn: '1 / -1', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                <dt style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Mục tiêu nghề nghiệp
+                </dt>
+                <dd style={{ margin: 0, fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.55 }}>
+                  {profile.careerGoal || 'Chưa cập nhật'}
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <h3 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Kỹ năng
+              </h3>
+              {profile.skills.length ? (
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {profile.skills.map(skill => (
+                    <li
+                      key={skill.id ?? `${skill.category}:${skill.skillName}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '5px 12px',
+                        borderRadius: 9999,
+                        background: 'var(--bg-secondary)',
+                        border: '1px solid var(--border-color)',
+                        fontSize: 13,
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <strong>{skill.skillName}</strong>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>· {skill.proficiencyLevel}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>Chưa có kỹ năng.</p>
+              )}
+            </div>
+
+            {user?.isVerifiedStudent && profile.isVerifiedStudent && (
+              <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 16 }}>
+                <StartDirectMessageButton targetUserId={profile.userId} />
+              </div>
+            )}
+          </section>
+        )}
         {isOwner && <AnonymousHandleManager
           profile={profile}
           onUpdateHandle={async (newHandle) => {

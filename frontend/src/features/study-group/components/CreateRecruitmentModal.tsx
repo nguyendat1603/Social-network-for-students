@@ -98,9 +98,10 @@ export const CreateRecruitmentModal: React.FC<CreateRecruitmentModalProps> = ({
     >
       <div
         style={{
-          background: 'var(--bg-secondary)',
+          background: '#ffffff',
           border: '1px solid var(--border-color)',
-          borderRadius: 16,
+          borderRadius: 14,
+          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
           width: '100%',
           maxWidth: 640,
           maxHeight: '90vh',
@@ -108,12 +109,13 @@ export const CreateRecruitmentModal: React.FC<CreateRecruitmentModalProps> = ({
           padding: 24,
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 18, color: 'var(--text-primary)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid var(--border-color)' }}>
+          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
             🚀 Đăng tin Tuyển đồng đội & Khởi tạo Workspace
           </h3>
           <button
             type="button"
+            aria-label="Đóng hộp thoại"
             onClick={onClose}
             style={{
               background: 'transparent',
@@ -129,12 +131,14 @@ export const CreateRecruitmentModal: React.FC<CreateRecruitmentModalProps> = ({
 
         {error && (
           <div
+            role="alert"
             style={{
-              padding: 10,
+              padding: '10px 12px',
               marginBottom: 12,
-              borderRadius: 20,
-              background: 'var(--color-fog-mist)',
-              color: 'var(--color-charcoal-ink)',
+              borderRadius: 8,
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#991b1b',
               fontSize: 13,
             }}
           >

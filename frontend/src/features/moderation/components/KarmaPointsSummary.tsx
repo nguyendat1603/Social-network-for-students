@@ -81,7 +81,7 @@ export const KarmaPointsSummary: React.FC<KarmaPointsSummaryProps> = ({
 
         <div className={styles.statCard}>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            Tổng số ghi nhận trên sổ cái
+            Tổng số lượt ghi nhận
           </div>
           <div className={styles.statNumber}>{summary.stats.transactionsCount}</div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>

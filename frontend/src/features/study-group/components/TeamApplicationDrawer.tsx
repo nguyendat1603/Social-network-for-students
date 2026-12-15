@@ -63,8 +63,9 @@ export const TeamApplicationDrawer: React.FC<TeamApplicationDrawerProps> = ({
         style={{
           width: '100%',
           maxWidth: 460,
-          background: 'var(--bg-secondary)',
+          background: '#ffffff',
           borderLeft: '1px solid var(--border-color)',
+          boxShadow: '-12px 0 40px rgba(15, 23, 42, 0.2)',
           height: '100%',
           padding: 24,
           display: 'flex',

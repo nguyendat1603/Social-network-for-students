@@ -23,7 +23,7 @@ export const ProjectGroupChatList: React.FC<ProjectGroupChatListProps> = ({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
       {groupConvs.map((conv) => {
         const isActive = conv.id === selectedId;
         return (
@@ -32,10 +32,16 @@ export const ProjectGroupChatList: React.FC<ProjectGroupChatListProps> = ({
             type="button"
             onClick={() => onSelect(conv.id)}
             style={{
+              display: 'block',
+              width: '100%',
+              minWidth: 0,
+              maxWidth: '100%',
+              boxSizing: 'border-box',
+              overflow: 'hidden',
               textAlign: 'left',
               padding: '10px 12px',
               borderRadius: 9,
-              border: '1px solid var(--border-color)',
+              border: isActive ? '1px solid var(--brand-primary)' : '1px solid var(--border-color)',
               background: isActive
                 ? 'var(--color-highlight-yellow)'
                 : 'var(--bg-elevated)',
@@ -43,7 +49,15 @@ export const ProjectGroupChatList: React.FC<ProjectGroupChatListProps> = ({
               cursor: 'pointer',
             }}
           >
-            <div style={{ fontWeight: 700, fontSize: 13 }}>
+            <div
+              style={{
+                fontWeight: 700,
+                fontSize: 13,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
               🛠️ {conv.title || conv.study_group?.group_name || 'Nhóm đồ án'}
             </div>
             <div style={{ fontSize: 11, color: 'var(--color-charcoal-ink)', marginTop: 2 }}>

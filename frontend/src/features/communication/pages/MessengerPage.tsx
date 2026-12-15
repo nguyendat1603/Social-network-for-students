@@ -164,9 +164,11 @@ export const MessengerPage: React.FC = () => {
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
+            minWidth: 0,
+            overflow: 'hidden',
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h4 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-primary)' }}>
               🛠️ Phòng Chat Nhóm Đồ án
             </h4>
@@ -177,7 +179,7 @@ export const MessengerPage: React.FC = () => {
             />
           </div>
 
-          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 14 }}>
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 14, minWidth: 0 }}>
             <h4 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-primary)' }}>
               💬 Tin nhắn Trực tiếp (1-1)
             </h4>
